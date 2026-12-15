@@ -1,17 +1,190 @@
-# hello_world
+# 대장간 도박사
 
-A new Flutter project.
+손님이 주문한 강화 단계까지 무기를 두드려 맞추는 대장간 운영 도박 게임입니다.
+Flutter와 Flame(2D 게임 엔진)으로 만들고, 안드로이드 세로 화면을 기준으로 합니다.
 
-## Getting Started
+지금은 **타이틀 화면**까지 만들어져 있습니다.
 
-This project is a starting point for a Flutter application.
+![타이틀 화면](docs/title_screen.png)
 
-A few resources to get you started if this is your first Flutter project:
+- 밤하늘과 타오르는 용광로 배경 (Flame, 그림 파일 없이 코드로 그린 픽셀아트)
+- 게임 이름과 한 줄 소개, `영업 시작` 버튼 (Flutter 위젯)
+- `영업 시작`을 누르면 지금은 "영업 화면은 준비 중이에요!" 안내가 뜹니다
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+| 항목 | 값 |
+| --- | --- |
+| 앱 이름(폰에 보이는 이름) | 대장간 도박사 |
+| 안드로이드 패키지 ID | `com.sinbiworks.forge_gambler` |
+| Dart 패키지 이름 | `forge_gambler` |
+| Flutter | 3.50.3 stable (Dart 3.14.3) |
+| 주요 패키지 | `flame`, `material_ui` |
+| 화면 방향 | 세로 고정 |
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## 폴더 구조
+
+```
+lib/
+  main.dart                      앱 시작점 (세로 고정 후 앱 실행)
+  app.dart                       테마(색, 글꼴)와 첫 화면 지정
+  ui/
+    palette.dart                 게임 색 모음 (용광로 주황, 밤 남색)
+    title_screen.dart            타이틀 화면 (제목, 시작 버튼)
+  game/
+    title_backdrop_game.dart     타이틀 배경 애니메이션 (Flame)
+assets/fonts/                    한글 픽셀 폰트 '갈무리' (OFL 라이선스)
+android/                         안드로이드 앱 설정
+test/                            위젯 테스트
+```
+
+앞으로 확률, 손님, 부적 같은 게임 규칙은 화면과 분리한 순수 Dart 폴더(`lib/logic/` 예정)에 두어,
+화면 없이도 테스트와 밸런스 시뮬레이션을 돌릴 수 있게 할 계획입니다.
+
+---
+
+## PC에 연결한 갤럭시 폰에서 실행하기
+
+아래는 **Windows PC + 갤럭시 S25+** 기준입니다. 맥에서도 순서는 같습니다.
+처음 한 번만 하면 되는 준비(1~5단계)와, 매번 하는 실행(6단계)으로 나뉩니다.
+
+### 1. Flutter SDK 설치 (PC, 처음 한 번)
+
+Flutter는 이 앱을 만들고 빌드하는 도구입니다.
+
+1. [Git for Windows](https://git-scm.com/downloads/win)를 설치합니다. (Flutter가 Git을 씁니다)
+2. [Flutter 설치 안내 페이지](https://docs.flutter.dev/get-started/install/windows/mobile)에서
+   **stable** 채널 SDK zip을 받아 `C:\dev\flutter`처럼 **공백과 한글이 없는 경로**에 풉니다.
+   (`C:\Program Files` 안은 권한 문제가 생기니 피하세요.)
+3. 시작 메뉴에서 "환경 변수"를 검색해 **사용자 변수 `Path`**에 `C:\dev\flutter\bin`을 추가합니다.
+4. 새 PowerShell 창을 열고 확인합니다.
+
+   ```powershell
+   flutter --version
+   ```
+
+   `Flutter 3.50.3` 이상이 나오면 됩니다. 이 프로젝트는 Dart 3.14.3 이상이 필요합니다.
+
+### 2. Android Studio 설치 (PC, 처음 한 번)
+
+Android Studio를 설치하면 안드로이드 앱을 빌드하는 데 필요한 Android SDK와 JDK가 함께 들어옵니다.
+
+1. [Android Studio](https://developer.android.com/studio)를 설치하고 처음 실행해 기본 설정(Standard)으로 마칩니다.
+2. Android Studio에서 **Settings → Languages & Frameworks → Android SDK**로 갑니다.
+   - **SDK Platforms** 탭: 최신 Android 버전에 체크
+   - **SDK Tools** 탭: `Android SDK Build-Tools`, `Android SDK Command-line Tools (latest)`,
+     `Android SDK Platform-Tools`에 체크 후 Apply
+3. (선택) **Plugins**에서 `Flutter`를 설치하면 Android Studio 안에서 바로 실행할 수 있습니다.
+4. PowerShell에서 안드로이드 라이선스에 동의합니다. 질문마다 `y`를 누르면 됩니다.
+
+   ```powershell
+   flutter doctor --android-licenses
+   ```
+
+### 3. 설치 확인: flutter doctor (PC)
+
+```powershell
+flutter doctor
+```
+
+`Flutter`와 `Android toolchain` 줄에 ✓ 표시가 나오면 준비 완료입니다.
+`Visual Studio`나 `Chrome` 줄의 경고는 폰 실행과 상관없으니 넘어가도 됩니다.
+
+### 4. 갤럭시 S25+에서 USB 디버깅 켜기 (폰, 처음 한 번)
+
+USB 디버깅은 PC가 폰에 앱을 설치하고 실행할 수 있게 허락하는 설정입니다.
+
+1. **설정 → 휴대전화 정보 → 소프트웨어 정보**로 갑니다.
+2. **빌드번호**를 7번 연달아 누릅니다. PIN을 입력하면 "개발자 모드를 켰습니다"가 뜹니다.
+3. **설정** 맨 아래에 새로 생긴 **개발자 옵션**으로 들어가 **USB 디버깅**을 켭니다.
+4. 데이터 전송이 되는 USB-C 케이블로 폰을 PC에 연결합니다. (충전 전용 케이블은 안 됩니다)
+5. 폰에 **"USB 디버깅을 허용하시겠습니까?"** 창이 뜨면
+   **"이 컴퓨터에서 항상 허용"**에 체크하고 **허용**을 누릅니다.
+
+> 폰이 PC에서 안 잡히면 [삼성 안드로이드 USB 드라이버](https://developer.samsung.com/android-usb-driver)를
+> 설치하고 케이블을 다시 꽂아 보세요.
+
+### 5. 코드 받기 (PC, 처음 한 번)
+
+```powershell
+cd C:\dev
+git clone https://github.com/sinbiworks/flutter.git forge_gambler
+cd forge_gambler
+flutter pub get
+```
+
+`flutter pub get`은 `pubspec.yaml`에 적힌 패키지(Flame 등)를 내려받는 명령입니다.
+이미 받아 둔 폴더라면 `git pull` 후 `flutter pub get`만 하면 됩니다.
+
+### 6. 폰에서 실행하기 (매번)
+
+프로젝트 폴더(`C:\dev\forge_gambler`)에서 실행합니다.
+
+1. 연결된 기기를 확인합니다.
+
+   ```powershell
+   flutter devices
+   ```
+
+   `SM-S936N (mobile) • R3CX...` 처럼 **SM-S936**으로 시작하는 줄이 갤럭시 S25+입니다.
+
+2. 앱을 실행합니다.
+
+   ```powershell
+   flutter run
+   ```
+
+   기기가 여러 개 보이면 `flutter run -d <기기 ID>`로 고릅니다. (`<기기 ID>`는 위 목록의 두 번째 칸)
+
+   **첫 빌드는 Gradle(안드로이드 빌드 도구)을 내려받느라 5~10분 넘게 걸릴 수 있습니다.**
+   두 번째부터는 훨씬 빨라집니다. 끝나면 폰에 "대장간 도박사" 앱이 설치되고 바로 켜집니다.
+
+3. 실행 중인 PowerShell 창에서 쓸 수 있는 키
+   - `r`: 핫 리로드 (코드를 고친 뒤 앱을 끄지 않고 바로 반영)
+   - `R`: 앱 처음부터 다시 시작
+   - `q`: 실행 종료 (폰에 설치된 앱은 그대로 남습니다)
+
+### (선택) APK 파일로 폰에 설치하기
+
+`flutter run` 없이 앱 파일(APK)만 만들어 설치하는 방법입니다. 케이블을 뺀 뒤에도 앱은 폰에 남습니다.
+
+```powershell
+flutter build apk --release
+```
+
+만들어진 파일: `build\app\outputs\flutter-apk\app-release.apk`
+(지금은 테스트용 디버그 키로 서명됩니다. 스토어 출시용 서명은 나중에 따로 설정합니다.)
+
+설치 방법은 둘 중 하나를 고르면 됩니다.
+
+- **케이블로 바로 설치 (추천)**: 폰을 연결한 채로
+
+  ```powershell
+  flutter install
+  ```
+
+- **파일을 옮겨 설치**: APK 파일을 폰의 `내 파일 → 다운로드`로 복사한 뒤 폰에서 눌러 설치합니다.
+  "출처를 알 수 없는 앱" 경고가 뜨면, 안내에 따라 **내 파일** 앱의 설치 권한을 허용합니다.
+
+### 자주 막히는 곳
+
+| 증상 | 해결 |
+| --- | --- |
+| `flutter devices`에 폰이 안 보임 | 데이터 케이블인지 확인 → 폰 알림창의 USB 설정을 **파일 전송**으로 → USB 디버깅 허용 창 다시 확인 → 삼성 USB 드라이버 설치 |
+| `unauthorized`로 보임 | 폰 화면의 USB 디버깅 허용 창에서 **허용**을 누르지 않은 상태. 케이블을 다시 꽂고 허용 |
+| `Android license status unknown` | `flutter doctor --android-licenses` 실행 후 모두 `y` |
+| `Android SDK not found` | Android Studio의 SDK Manager에서 Command-line Tools 설치 후 `flutter doctor` 다시 실행 |
+| 첫 `flutter run`이 오래 멈춘 것 같음 | Gradle을 내려받는 중입니다. 10분 정도는 기다려 주세요 |
+| 한글이 □로 보임 | `flutter pub get`을 다시 하고 앱을 완전히 다시 실행(`R`이 아니라 `q` 후 `flutter run`) |
+
+---
+
+## 개발용 명령 (PC 또는 클라우드)
+
+```bash
+flutter analyze         # 코드 검사
+flutter test            # 테스트 실행
+flutter run -d chrome   # 크롬 브라우저에서 빠르게 화면 보기
+```
+
+## 라이선스와 에셋 출처
+
+외부 에셋의 출처와 라이선스는 [ASSET_LICENSES.md](ASSET_LICENSES.md)에 기록합니다.
