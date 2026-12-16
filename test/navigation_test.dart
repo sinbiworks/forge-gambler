@@ -1,0 +1,169 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_gambler/app.dart';
+import 'package:forge_gambler/ui/forge_screen.dart';
+import 'package:forge_gambler/ui/screens/day_summary_screen.dart';
+import 'package:forge_gambler/ui/screens/home_screen.dart';
+import 'package:forge_gambler/ui/screens/result_screen.dart';
+import 'package:forge_gambler/ui/title_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 화면 이동(동선) 테스트. 모든 화면이 버튼으로 이어져 있는지 확인한다.
+
+/// 갤럭시 S25+와 비슷한 세로 화면으로 앱을 띄운다.
+Future<void> startApp(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1080, 2340);
+  tester.view.devicePixelRatio = 2.75;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(const ForgeGamblerApp());
+  await tester.pump(const Duration(milliseconds: 100));
+}
+
+/// 화면 전환 애니메이션과 확률표 읽기가 끝날 때까지 1초쯤 기다린다.
+/// 타이틀 배경 애니메이션이 계속 돌아서 pumpAndSettle은 쓰지 않는다.
+Future<void> wait(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text).last);
+  await wait(tester);
+}
+
+/// 영업 화면은 확률표 파일을 읽은 뒤에 그려진다. 파일 읽기는 테스트의 가짜 시계로는
+/// 흐르지 않을 때가 있어, 진짜 시간을 조금씩 흘려 보내며 망치 버튼이 보일 때까지 기다린다.
+Future<void> waitForForge(WidgetTester tester) async {
+  for (var i = 0; i < 100 && find.text('망치').evaluate().isEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// 지금 맨 위에 보이는(가려지지 않은) 화면 종류를 찾는다.
+Finder onTop(Type type) => find.byType(type, skipOffstage: true);
+
+String textOf(WidgetTester tester, String key) =>
+    tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+void main() {
+  // 앞 테스트에서 읽어 둔 확률표(캐시)를 지운다. 캐시된 읽기 작업은 앞 테스트의
+  // 가짜 시계에 묶여 있어서, 다음 테스트에서 기다리면 끝나지 않는다.
+  setUp(rootBundle.clear);
+
+  testWidgets('타이틀의 시작하기를 누르면 홈이 열리고, 타이틀로를 누르면 돌아온다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    expect(onTop(HomeScreen), findsOneWidget);
+
+    await tapText(tester, '타이틀로');
+    expect(onTop(HomeScreen), findsNothing);
+    expect(onTop(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('홈의 메뉴 화면들은 각자 홈 버튼으로 홈에 돌아온다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+
+    // 메뉴 이름과, 열린 화면의 제목
+    const menus = {
+      '명성·치장 상점': '명성·치장 상점',
+      '도감': '도감',
+      '기록': '기록',
+      '설정': '설정',
+      '영업 시작': '모드 선택',
+    };
+    for (final entry in menus.entries) {
+      await tapText(tester, entry.key);
+      expect(
+        onTop(HomeScreen),
+        findsNothing,
+        reason: '${entry.key} 화면이 열려야 해요',
+      );
+      expect(find.text(entry.value), findsWidgets);
+
+      await tapText(tester, '홈');
+      expect(onTop(HomeScreen), findsOneWidget, reason: '${entry.key}에서 홈으로');
+    }
+  });
+
+  testWidgets('5일 영업을 끝내면 결과 화면에서 성공을 보고 홈으로 돌아온다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    await waitForForge(tester);
+    expect(onTop(ForgeScreen), findsOneWidget);
+
+    // 1일째: 망치를 한 번 두드려 골드를 쓴 뒤 마감한다.
+    await tester.tap(find.text('망치'));
+    await wait(tester);
+    final goldAfterHammer = textOf(tester, 'gold');
+    expect(goldAfterHammer, isNot('100'));
+
+    for (var day = 1; day <= 5; day++) {
+      expect(textOf(tester, 'day'), '$day/5일');
+      await tapText(tester, '마감');
+      expect(onTop(DaySummaryScreen), findsOneWidget);
+      expect(find.text('$day/5일 마감'), findsOneWidget);
+      // 골드는 날을 넘겨도 이어진다.
+      expect(textOf(tester, 'summary-gold'), '가진 골드 $goldAfterHammer');
+
+      if (day == 2) {
+        // 2일째는 부적 상점에 들렀다가 다음 날로 간다.
+        await tapText(tester, '부적 상점');
+        expect(find.text('부적 상점'), findsWidgets);
+        await tapText(tester, '다음 날 영업');
+      } else if (day < 5) {
+        await tapText(tester, '다음 날 영업');
+      }
+      if (day < 5) expect(onTop(ForgeScreen), findsOneWidget);
+    }
+
+    await tapText(tester, '결과 보기');
+    expect(onTop(ResultScreen), findsOneWidget);
+    expect(textOf(tester, 'result-title'), '성공!');
+
+    await tapText(tester, '홈으로');
+    expect(onTop(HomeScreen), findsOneWidget);
+
+    // 홈 아래에는 타이틀만 남아 있다: 타이틀로를 누르면 바로 타이틀.
+    await tapText(tester, '타이틀로');
+    expect(onTop(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('영업 중 홈을 누르면 한 번 묻고, 그만두기를 누르면 홈으로 간다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    await waitForForge(tester);
+
+    await tapText(tester, '홈');
+    expect(find.text('홈으로 갈까요?'), findsOneWidget);
+
+    // 계속하기: 영업 화면에 그대로 남는다.
+    await tapText(tester, '계속하기');
+    expect(find.text('홈으로 갈까요?'), findsNothing);
+    expect(onTop(ForgeScreen), findsOneWidget);
+
+    await tapText(tester, '홈');
+    await tapText(tester, '그만두기');
+    expect(onTop(HomeScreen), findsOneWidget);
+    expect(find.byType(ForgeScreen), findsNothing);
+  });
+
+  testWidgets('하드·무한 모드는 아직 잠겨 있다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    await tapText(tester, '영업 시작');
+
+    expect(find.text('17단계에서 열려요'), findsOneWidget);
+    expect(find.text('18단계에서 열려요'), findsOneWidget);
+    await tapText(tester, '하드 모드');
+    expect(find.byType(ForgeScreen), findsNothing);
+  });
+}

@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'nav/routes.dart';
 import 'ui/palette.dart';
-import 'ui/title_screen.dart';
 
 /// 게임 이름. 화면 곳곳과 테스트에서 같은 글자를 쓰도록 상수로 둔다.
 const String kGameTitle = '대장간 도박사';
 
-/// 앱의 뿌리 위젯. 테마(색, 글꼴)를 정하고 첫 화면으로 타이틀 화면을 띄운다.
+/// 앱의 뿌리 위젯. 테마(색, 글꼴)를 정하고 화면 이동 규칙([Routes])을 연결한다.
+/// 첫 화면은 타이틀([Routes.title])이다.
 class ForgeGamblerApp extends StatelessWidget {
   const ForgeGamblerApp({super.key});
 
@@ -27,7 +28,9 @@ class ForgeGamblerApp extends StatelessWidget {
           surface: Palette.night,
         ),
       ),
-      home: const TitleScreen(),
+      // 화면 이름으로 이동할 때 어떤 화면을 만들지는 Routes가 정한다.
+      initialRoute: Routes.title,
+      onGenerateRoute: Routes.onGenerateRoute,
     );
   }
 }

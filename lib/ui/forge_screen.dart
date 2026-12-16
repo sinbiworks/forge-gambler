@@ -10,9 +10,12 @@ import '../logic/enhance_engine.dart';
 import '../logic/enhance_table.dart';
 import '../logic/forge_session.dart';
 import '../logic/hammer_timing.dart';
+import '../logic/run_state.dart';
+import '../nav/routes.dart';
 import 'anvil_painter.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
+import 'screens/game_page.dart';
 import 'timing_gauge.dart';
 
 /// 지금 시각을 돌려주는 함수. 타이밍 판정에 쓴다.
@@ -27,6 +30,7 @@ GaugeClock _stopwatchClock() {
 
 /// 영업 화면(핵심 화면). 기획안 '화면 구성' 배치를 위에서 아래로 따른다.
 ///
+/// 0. 이동 줄: [홈] 버튼, [마감] 버튼(오늘 영업을 끝내고 하루 정산으로)
 /// 1. 맨 위 줄: 일차, 골드, 평판 하트
 /// 2. 손님 카드 (손님은 4단계에서. 지금은 연습 영업 안내)
 /// 3. 가운데: 모루 위 무기, 큰 단계 숫자, 결과 문구, 확률 막대, 열기 게이지
@@ -38,24 +42,32 @@ class ForgeScreen extends StatefulWidget {
   /// [session]을 넣으면 그걸 쓴다(테스트에서 시드를 고정할 때).
   /// 없으면 앱에 들어 있는 확률표를 읽어 새 영업을 시작한다.
   /// [clock]을 넣으면 타이밍 판정에 그 시계를 쓴다(테스트용).
-  const ForgeScreen({super.key, this.session, this.clock});
+  /// [run]은 진행 중인 한 판(모드, 며칠째, 골드가 든 영업 상태). 다음 날 영업으로
+  /// 다시 들어올 때 같은 [run]을 넘겨서 골드와 무기가 이어지게 한다.
+  /// 없으면 일반 모드 1일째로 새 판을 연다.
+  const ForgeScreen({super.key, this.session, this.clock, this.run});
 
   final ForgeSession? session;
   final GaugeClock? clock;
+  final RunState? run;
 
   @override
   State<ForgeScreen> createState() => _ForgeScreenState();
 }
 
 class _ForgeScreenState extends State<ForgeScreen> {
+  late final RunState _run = widget.run ?? RunState();
   ForgeSession? _session;
   Object? _loadError;
 
   @override
   void initState() {
     super.initState();
-    if (widget.session != null) {
-      _session = widget.session;
+    // 이미 이 판에서 영업한 적이 있으면(다음 날) 그 영업 상태를 이어서 쓴다.
+    final existing = widget.session ?? _run.session;
+    if (existing != null) {
+      _session = existing;
+      _run.session = existing;
     } else {
       _load();
     }
@@ -65,7 +77,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
     try {
       final table = await loadEnhanceTable();
       if (!mounted) return;
-      setState(() => _session = ForgeSession(EnhanceEngine(table)));
+      final session = ForgeSession(EnhanceEngine(table));
+      _run.session = session;
+      setState(() => _session = session);
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);
@@ -75,26 +89,56 @@ class _ForgeScreenState extends State<ForgeScreen> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    return Scaffold(
-      backgroundColor: Palette.nightDeep,
-      body: SafeArea(
-        child: session != null
-            ? _ForgeBody(session: session, clock: widget.clock)
-            : Center(
-                child: Text(
-                  _loadError == null ? '대장간 불을 지피는 중…' : '확률표를 읽지 못했어요',
-                  style: const TextStyle(color: Palette.textDim, fontSize: 16),
+    // 영업 중에 안드로이드 '뒤로'를 누르면 바로 나가지 않고 한 번 묻는다.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) confirmLeaveRun(context);
+      },
+      child: Scaffold(
+        backgroundColor: Palette.nightDeep,
+        body: SafeArea(
+          child: session != null
+              ? _ForgeBody(
+                  session: session,
+                  run: _run,
+                  clock: widget.clock,
+                  onHome: () => confirmLeaveRun(context),
+                  onCloseDay: _closeDay,
+                )
+              : Center(
+                  child: Text(
+                    _loadError == null ? '대장간 불을 지피는 중…' : '확률표를 읽지 못했어요',
+                    style: const TextStyle(
+                      color: Palette.textDim,
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
+  }
+
+  /// '마감': 오늘 영업을 끝내고 하루 정산 화면으로 바꿔 끼운다.
+  void _closeDay() {
+    Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
 }
 
 class _ForgeBody extends StatefulWidget {
-  const _ForgeBody({required this.session, this.clock});
+  const _ForgeBody({
+    required this.session,
+    required this.run,
+    required this.onHome,
+    required this.onCloseDay,
+    this.clock,
+  });
 
   final ForgeSession session;
+  final RunState run;
+  final VoidCallback onHome;
+  final VoidCallback onCloseDay;
   final GaugeClock? clock;
 
   @override
@@ -306,7 +350,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Column(
               children: [
-                _TopBar(gold: _s.gold),
+                _buildNavRow(),
+                const SizedBox(height: 8),
+                _TopBar(dayLabel: widget.run.dayLabel, gold: _s.gold),
                 const SizedBox(height: 10),
                 _PracticeCard(weaponName: _s.weaponName),
                 const SizedBox(height: 8),
@@ -338,6 +384,30 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
           ),
         );
       },
+    );
+  }
+
+  /// 맨 위 이동 줄: 왼쪽 [홈], 가운데 모드 이름, 오른쪽 [마감].
+  /// 망치 결과를 기다리는 0.3초와 파괴 연출 중에는 눌러도 반응하지 않는다.
+  Widget _buildNavRow() {
+    final busy = _pending != null || _locked;
+    return Row(
+      children: [
+        SmallNavButton(label: '홈', enabled: !busy, onPressed: widget.onHome),
+        Expanded(
+          child: Text(
+            widget.run.mode.label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, color: Palette.textDim),
+          ),
+        ),
+        SmallNavButton(
+          key: const ValueKey('close-day'),
+          label: '마감',
+          enabled: !busy,
+          onPressed: widget.onCloseDay,
+        ),
+      ],
     );
   }
 
@@ -475,10 +545,12 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
 }
 
 /// 맨 위 줄: 일차, 골드, 평판 하트.
-/// 일차와 평판은 5단계(한 판 흐름)에서 실제로 움직인다. 지금은 첫날, 하트 3개로 고정.
+/// 일차는 판 정보([RunState.dayLabel])에서 온다. 평판은 5단계(한 판 흐름)에서
+/// 실제로 움직인다. 지금은 하트 3개로 고정.
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.gold});
+  const _TopBar({required this.dayLabel, required this.gold});
 
+  final String dayLabel;
   final int gold;
 
   @override
@@ -486,7 +558,7 @@ class _TopBar extends StatelessWidget {
     const label = TextStyle(fontSize: 16, color: Palette.text);
     return Row(
       children: [
-        const Text('1/5일', style: label),
+        Text(dayLabel, key: const ValueKey('day'), style: label),
         const Spacer(),
         // 골드: 코드로 그린 네모난 금화 + 숫자
         Container(

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../game/title_backdrop_game.dart';
-import 'forge_screen.dart';
+import '../nav/routes.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
 
@@ -29,9 +29,8 @@ class _TitleScreenState extends State<TitleScreen> {
     // 짧은 진동으로 눌렀다는 손맛을 준다(진동을 지원하지 않는 기기는 무시됨).
     HapticFeedback.lightImpact();
 
-    // 대장간 영업 화면으로 넘어간다. 뒤로 가기를 누르면 타이틀로 돌아온다.
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const ForgeScreen()));
+    // 홈 화면으로 넘어간다. 홈에서 뒤로 가기를 누르면 타이틀로 돌아온다.
+    Navigator.pushNamed(context, Routes.home);
   }
 
   @override
@@ -62,7 +61,7 @@ class _TitleScreenState extends State<TitleScreen> {
                       bottom: h * 0.05,
                       child: Center(
                         child: PixelButton(
-                          label: '영업 시작',
+                          label: '시작하기',
                           onPressed: _onStartPressed,
                         ),
                       ),

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/app.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
@@ -70,27 +71,48 @@ String textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
 void main() {
+  // 앞 테스트에서 읽어 둔 확률표(캐시)를 지운다. 캐시된 읽기 작업은 앞 테스트의
+  // 가짜 시계에 묶여 있어서, 다음 테스트에서 기다리면 끝나지 않는다.
+  setUp(rootBundle.clear);
+
   testWidgets('타이틀 화면에 게임 이름과 시작 버튼이 보인다', (tester) async {
     await tester.pumpWidget(const ForgeGamblerApp());
     // 배경 애니메이션이 계속 돌기 때문에 pumpAndSettle 대신 한 프레임만 진행한다.
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('대장간 도박사'), findsOneWidget);
-    expect(find.text('영업 시작'), findsOneWidget);
+    expect(find.text('시작하기'), findsOneWidget);
   });
 
-  testWidgets('영업 시작을 누르면 확률표를 읽고 영업 화면이 열린다', (tester) async {
+  testWidgets('홈 → 영업 시작 → 일반 모드를 누르면 확률표를 읽고 영업 화면이 열린다', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const ForgeGamblerApp());
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.text('영업 시작'));
-    // 화면 전환 애니메이션과 확률표 읽기를 기다린다.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+    Future<void> tapAndWait(String text) async {
+      await tester.tap(find.text(text));
+      // 화면 전환 애니메이션(과 확률표 읽기)을 기다린다.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tapAndWait('시작하기');
+    await tapAndWait('영업 시작');
+    await tapAndWait('일반 모드');
+    // 확률표 파일 읽기는 진짜 시간이 흘러야 끝날 때가 있어 조금씩 기다린다.
+    for (var i = 0; i < 100 && find.text('망치').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
     }
 
     expect(find.byType(ForgeScreen), findsOneWidget);
     expect(find.text('망치'), findsOneWidget);
+    expect(textOf(tester, 'day'), '1/5일');
     expect(textOf(tester, 'gold'), '100');
     expect(textOf(tester, 'level'), '+0');
     expect(find.text('성공 95%'), findsOneWidget);
