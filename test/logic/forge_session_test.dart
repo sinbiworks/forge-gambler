@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/forge_session.dart';
@@ -34,14 +35,30 @@ class FixedRandom implements Random {
   double nextDouble() => nextInt(100) / 100;
 }
 
-ForgeSession sessionWith(List<int> rolls, {int startGold = 100}) =>
-    ForgeSession(
-      EnhanceEngine(loadRealTable(), random: FixedRandom(rolls)),
-      startGold: startGold,
-    );
+/// 테스트용 주문: 모험가가 +[start] 철검을 맡기며 +[target]을 원한다(보수 80, 위약금 40, 팁 24).
+Order orderTo(int target, {int start = 0}) => Order(
+  kind: CustomerKind.adventurer,
+  weaponName: '철검',
+  startLevel: start,
+  target: target,
+);
+
+/// 굴림 값을 정해 둔 영업 상태. 1일째 영업을 열고 첫 손님 주문을 받아 둔다.
+/// 주문을 따로 주지 않으면 목표 +10짜리 주문이라 끝까지 두드려 볼 수 있다.
+ForgeSession sessionWith(
+  List<int> rolls, {
+  int startGold = 100,
+  List<Order>? orders,
+}) => ForgeSession(
+  EnhanceEngine(loadRealTable(), random: FixedRandom(rolls)),
+  startGold: startGold,
+  customers: ScriptedCustomers(orders ?? [orderTo(10)]),
+)
+  ..startDay(1)
+  ..acceptOffer();
 
 void main() {
-  test('처음에는 골드 100, +0 무기 하나로 시작해 바로 두드릴 수 있다', () {
+  test('첫 주문을 받으면 골드 100, 맡긴 +0 무기로 바로 두드릴 수 있다', () {
     final s = sessionWith([0]);
     expect(s.gold, ForgeSession.defaultStartGold);
     expect(s.level, 0);
@@ -72,7 +89,7 @@ void main() {
     expect(s.heat, 1);
   });
 
-  test('파괴되면 무기가 사라지고, 새 무기를 받을 때까지 두드릴 수 없다', () {
+  test('파괴되면 무기가 사라지고 위약금을 내며, 다음 손님 주문을 받아야 다시 두드린다', () {
     // +0~+4까지 다섯 번 성공(비용 2+2+3+4+5=16), +5에서 99는 파괴(5%)
     final s = sessionWith([0, 0, 0, 0, 0, 99]);
     for (var i = 0; i < 5; i++) {
@@ -84,20 +101,26 @@ void main() {
     final r = s.hammer()!;
     expect(r.isDestroyed, isTrue);
     expect(s.hasWeapon, isFalse);
-    expect(s.gold, 78); // +5 시도 비용 6
+    expect(s.gold, 38); // +5 시도 비용 6, 위약금 40
     expect(s.bestLevel, 5);
     expect(s.nextOdds, isNull);
-    expect(s.hammerBlock, HammerBlock.noWeapon);
+    expect(s.order, isNull);
+    expect(s.hammerBlock, HammerBlock.noOrder);
+    expect(s.lastRecord!.outcome, OrderOutcome.destroyed);
+    expect(s.lastRecord!.goldChange, -40);
 
     // 막힌 상태에서 누르면 아무 일도 없다(골드도 그대로).
     expect(s.hammer(), isNull);
-    expect(s.gold, 78);
+    expect(s.gold, 38);
 
-    s.newWeapon();
+    s.callNextCustomer();
+    expect(s.offer, isNotNull);
+    expect(s.canHammer, isFalse, reason: '받기 전에는 못 두드린다');
+    s.acceptOffer();
     expect(s.hasWeapon, isTrue);
     expect(s.level, 0);
     expect(s.canHammer, isTrue);
-    expect(s.bestLevel, 5, reason: '최고 기록은 새 무기를 받아도 남는다');
+    expect(s.bestLevel, 5, reason: '최고 기록은 다음 손님이 와도 남는다');
   });
 
   test('골드가 시도 비용보다 적으면 못 두드리고, 처음부터 하면 골드가 돌아온다', () {
@@ -109,20 +132,25 @@ void main() {
 
     s.restart();
     expect(s.gold, 3);
-    expect(s.level, 0);
     expect(s.hammerCount, 0);
+    expect(s.records, isEmpty);
+    expect(s.offer, isNotNull, reason: '처음부터 하면 새 손님이 온다');
+    s.acceptOffer();
+    expect(s.level, 0);
     expect(s.canHammer, isTrue);
   });
 
-  test('+10에 닿으면 더 두드릴 수 없다', () {
+  test('+10 주문은 +10에 닿으면 납품되고 더 두드릴 수 없다', () {
     final s = sessionWith([0], startGold: 1000);
     for (var i = 0; i < 10; i++) {
       s.hammer();
     }
     expect(s.level, 10);
-    expect(s.hammerBlock, HammerBlock.maxLevel);
+    expect(s.lastRecord!.outcome, OrderOutcome.delivered);
+    expect(s.hammerBlock, HammerBlock.noOrder);
     expect(s.nextCost, 0);
     expect(s.nextOdds, isNull);
+    expect(s.hammer(), isNull);
   });
 
   test('성공 못 한 시도가 3번 이어지면 확률 막대에 열기 보너스가 미리 보인다', () {
@@ -145,19 +173,22 @@ void main() {
     const center = Duration(milliseconds: 300); // 1.2초 왕복에서 가운데
     const edge = Duration(milliseconds: 10); // 왼쪽 끝 빗나감
 
-    test('높은 단계를 노릴수록 게이지가 빨라진다', () {
-      final s = sessionWith([0], startGold: 1000);
-      expect(s.gaugePeriod, const Duration(milliseconds: 1200)); // +0 → +1
-      for (var i = 0; i < 7; i++) {
-        s.hammer();
-      }
-      expect(s.level, 7);
-      expect(s.gaugePeriod, const Duration(milliseconds: 800)); // +7 → +8
+    test('게이지 속도는 손님의 목표 단계를 따른다(높을수록 빠르다)', () {
+      Duration periodFor(int target) =>
+          sessionWith([0], orders: [orderTo(target)]).gaugePeriod;
+      expect(periodFor(3), const Duration(milliseconds: 1200)); // 동네 주민
+      expect(periodFor(5), const Duration(milliseconds: 1100)); // 모험가
+      expect(periodFor(7), const Duration(milliseconds: 900)); // 기사
+      expect(periodFor(8), const Duration(milliseconds: 800)); // 왕실 주문(12단계)
     });
 
     test('퍼펙트 보정이 실제 시도 확률에 들어간다', () {
       // +5까지 다섯 번 성공 후, +5에서 퍼펙트로 두드린다.
-      final s = sessionWith([0, 0, 0, 0, 0, 0], startGold: 1000);
+      final s = sessionWith(
+        [0, 0, 0, 0, 0, 0],
+        startGold: 1000,
+        orders: [orderTo(6)],
+      );
       for (var i = 0; i < 5; i++) {
         s.hammer();
       }
@@ -194,7 +225,8 @@ void main() {
     });
 
     test('처음부터 다시 하면 퍼펙트 연속 기록도 지워진다', () {
-      final s = sessionWith([0], startGold: 1000);
+      // 목표 +4 주문이라 게이지는 1.2초 왕복, 가운데는 0.3초.
+      final s = sessionWith([0], startGold: 1000, orders: [orderTo(4)]);
       s.strike(s.judgeTiming(center)!);
       s.strike(s.judgeTiming(center)!);
       expect(s.timing.perfectStreak, 2);

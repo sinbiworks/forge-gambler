@@ -13,6 +13,7 @@ import '../logic/hammer_timing.dart';
 import '../logic/run_state.dart';
 import '../nav/routes.dart';
 import 'anvil_painter.dart';
+import 'customer_portrait.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
 import 'screens/game_page.dart';
@@ -32,7 +33,7 @@ GaugeClock _stopwatchClock() {
 ///
 /// 0. 이동 줄: [홈] 버튼, [마감] 버튼(오늘 영업을 끝내고 하루 정산으로)
 /// 1. 맨 위 줄: 일차, 골드, 평판 하트
-/// 2. 손님 카드 (손님은 4단계에서. 지금은 연습 영업 안내)
+/// 2. 손님 카드: 얼굴, 이름, 무기와 목표 단계, 보수·위약금·팁
 /// 3. 가운데: 모루 위 무기, 큰 단계 숫자, 결과 문구, 확률 막대, 열기 게이지
 /// 4. 아래쪽: 타이밍 게이지와 화면 폭 절반 크기의 망치 버튼
 /// 5. 맨 아래 줄: 부적 슬롯 5칸 (부적은 8단계에서)
@@ -66,6 +67,8 @@ class _ForgeScreenState extends State<ForgeScreen> {
     // 이미 이 판에서 영업한 적이 있으면(다음 날) 그 영업 상태를 이어서 쓴다.
     final existing = widget.session ?? _run.session;
     if (existing != null) {
+      // 오늘 영업을 연다(같은 날이면 아무것도 바뀌지 않는다). 첫 손님이 들어온다.
+      existing.startDay(_run.day);
       _session = existing;
       _run.session = existing;
     } else {
@@ -77,7 +80,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
     try {
       final table = await loadEnhanceTable();
       if (!mounted) return;
-      final session = ForgeSession(EnhanceEngine(table));
+      final session = ForgeSession(EnhanceEngine(table))..startDay(_run.day);
       _run.session = session;
       setState(() => _session = session);
     } catch (e) {
@@ -309,8 +312,21 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     });
   }
 
-  void _onNewWeapon() {
-    setState(_s.newWeapon);
+  /// 손님 주문 받기: 이제 망치를 두드릴 수 있다.
+  void _onAccept() {
+    setState(_s.acceptOffer);
+    _syncGauge();
+  }
+
+  /// 손님 돌려보내기: 바로 다음 손님이 들어온다.
+  void _onReject() {
+    setState(_s.rejectOffer);
+    _syncGauge();
+  }
+
+  /// 주문이 끝난 뒤(납품 또는 파괴) 다음 손님을 부른다.
+  void _onNextCustomer() {
+    setState(_s.callNextCustomer);
     _syncGauge();
   }
 
@@ -354,7 +370,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 const SizedBox(height: 8),
                 _TopBar(dayLabel: widget.run.dayLabel, gold: _s.gold),
                 const SizedBox(height: 10),
-                _PracticeCard(weaponName: _s.weaponName),
+                _CustomerCard(session: _s),
                 const SizedBox(height: 8),
                 // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
                 // 모루 그림이 그만큼 커지거나 작아진다.
@@ -493,19 +509,57 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     );
   }
 
-  /// 망치 버튼 자리. 상황에 따라 한 개의 버튼만 보여 준다.
-  /// - 두드릴 수 있음: 망치 (시도 비용 표시)
-  /// - 무기가 부서졌거나 +10: 새 무기 받기
-  /// - 골드가 모자람: 처음부터
+  /// 망치 버튼 자리. 상황에 따라 알맞은 버튼만 보여 준다.
+  /// - 손님이 기다림: [받기] [거절] 두 버튼
+  /// - 주문 진행 중: 망치 (시도 비용 표시)
+  /// - 주문이 끝남(납품 또는 파괴): 다음 손님
+  /// - 주문 중 골드가 모자람: 처음부터
   Widget _buildActionButton(double screenWidth) {
     // 기획안: 망치 버튼은 화면 폭의 절반, 엄지가 닿는 아래쪽.
     final width = max(160.0, screenWidth / 2);
     final block = _s.hammerBlock;
+    final offer = _s.offer;
 
-    if (block == HammerBlock.noWeapon || block == HammerBlock.maxLevel) {
+    if (offer != null) {
+      // 두 버튼을 나란히. 화면 가장자리 여백(16+16)과 버튼 사이(12)를 빼고 반씩.
+      final half = (screenWidth - 32 - 12) / 2;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          PixelButton(
+            key: const ValueKey('reject'),
+            label: '거절',
+            subLabel: '다음 손님으로',
+            width: half,
+            height: 72,
+            fontSize: 22,
+            color: Palette.nightLight,
+            pressedColor: Palette.nightMid,
+            shadowColor: Palette.night,
+            onPressed: _onReject,
+          ),
+          const SizedBox(width: 12),
+          PixelButton(
+            key: const ValueKey('accept'),
+            label: '받기',
+            subLabel: '목표 +${offer.target}',
+            width: half,
+            height: 72,
+            fontSize: 22,
+            onPressed: _onAccept,
+          ),
+        ],
+      );
+    }
+
+    if (block == HammerBlock.noOrder ||
+        block == HammerBlock.noWeapon ||
+        block == HammerBlock.maxLevel) {
+      final record = _s.lastRecord;
       return PixelButton(
-        label: '새 무기 받기',
-        subLabel: block == HammerBlock.maxLevel ? '+10 달성!' : '연습용이라 공짜예요',
+        key: const ValueKey('next-customer'),
+        label: '다음 손님',
+        subLabel: record == null ? null : _recordSummary(record),
         width: width,
         height: 72,
         fontSize: 22,
@@ -513,7 +567,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         color: Palette.nightLight,
         pressedColor: Palette.nightMid,
         shadowColor: Palette.night,
-        onPressed: _onNewWeapon,
+        onPressed: _onNextCustomer,
       );
     }
 
@@ -586,15 +640,56 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// 손님 카드 자리. 4단계에서 손님 얼굴, 목표 단계, 보수, 위약금, 팁 비율로 바뀐다.
-class _PracticeCard extends StatelessWidget {
-  const _PracticeCard({required this.weaponName});
+/// 끝난 손님 기록을 짧은 한 줄로. 예) "납품 +30골드", "파괴 · 위약금 -10골드".
+String _recordSummary(OrderRecord r) => switch (r.outcome) {
+  OrderOutcome.delivered => '납품 +${r.goldChange}골드',
+  OrderOutcome.destroyed => '위약금 ${r.goldChange}골드',
+  OrderOutcome.rejected => '거절',
+};
 
-  final String weaponName;
+/// 손님 카드: 얼굴, 이름, 한마디, 그리고 주문 카드의 다섯 가지 정보
+/// (무기와 지금 단계, 목표 단계, 보수, 위약금, 초과 단계당 팁).
+///
+/// 손님이 기다리는 중이면 "새 손님", 주문을 받았으면 "주문 진행 중",
+/// 주문이 끝났으면 어떻게 끝났는지를 위에 붙인다.
+class _CustomerCard extends StatelessWidget {
+  const _CustomerCard({required this.session});
+
+  final ForgeSession session;
 
   @override
   Widget build(BuildContext context) {
+    final order = session.currentOrder;
+    final record = session.lastRecord;
+    // 주문이 막 끝났으면 끝난 주문을 그대로 보여 준다(다음 손님을 부르기 전까지).
+    final shown =
+        order ??
+        (record != null && record.outcome != OrderOutcome.rejected
+            ? record.order
+            : null);
+
+    final String status;
+    final Color statusColor;
+    if (session.offer != null) {
+      status = '새 손님';
+      statusColor = Palette.forgeLight;
+    } else if (session.order != null) {
+      status = '주문 진행 중';
+      statusColor = Palette.glowBlue;
+    } else if (record != null && record.outcome == OrderOutcome.delivered) {
+      status = '납품 완료';
+      statusColor = Palette.success;
+    } else if (record != null && record.outcome == OrderOutcome.destroyed) {
+      status = '주문 실패';
+      statusColor = Palette.destroy;
+    } else {
+      status = '';
+      statusColor = Palette.textDim;
+    }
+
+    const dim = TextStyle(fontSize: 12, color: Palette.textDim);
     return Container(
+      key: const ValueKey('customer-card'),
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -603,37 +698,58 @@ class _PracticeCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 얼굴 자리 (손님 초상화는 4단계)
-          Container(
-            width: 44,
-            height: 44,
-            color: Palette.stone,
-            alignment: Alignment.center,
-            child: const Text(
-              '?',
-              style: TextStyle(fontSize: 22, color: Palette.textDim),
-            ),
-          ),
+          CustomerPortrait(kind: shown?.kind, size: 52),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '연습 영업',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Palette.forgeLight,
+            child: shown == null
+                ? const Text('손님을 기다리는 중…', style: dim)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            shown.kind.label,
+                            key: const ValueKey('customer-name'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Palette.text,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            status,
+                            style: TextStyle(fontSize: 12, color: statusColor),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${shown.weaponName} +${shown.startLevel} → 목표 +${shown.target}',
+                        key: const ValueKey('order-target'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Palette.forgeLight,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '보수 ${shown.pay} · 위약금 ${shown.penalty} · 팁 ${shown.tipPerLevel}/단계',
+                        key: const ValueKey('order-terms'),
+                        style: dim,
+                      ),
+                      if (session.offer != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '"${shown.kind.line}"',
+                          style: dim.copyWith(fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '손님은 곧 찾아와요. 지금은 $weaponName으로 손을 풀어요.',
-                  style: const TextStyle(fontSize: 12, color: Palette.textDim),
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -677,9 +793,25 @@ class _ResultLine extends StatelessWidget {
     String text;
     Color color;
 
-    if (r == null) {
+    final record = session.lastRecord;
+    final justFinished =
+        session.order == null &&
+        session.offer == null &&
+        record != null &&
+        r != null;
+    if (session.offer != null) {
+      text = '주문을 받을까요?';
+      color = Palette.textDim;
+    } else if (r == null) {
       text = session.hasWeapon ? '망치를 눌러 강화해 보세요' : '';
       color = Palette.textDim;
+    } else if (justFinished && record.outcome == OrderOutcome.delivered) {
+      // 목표에 닿아 바로 납품했다.
+      text = '납품! +${r.toLevel} ${record.order.weaponName}, 보수 +${record.goldChange}골드';
+      color = Palette.success;
+    } else if (justFinished && record.outcome == OrderOutcome.destroyed) {
+      text = '파괴! 위약금 ${-record.goldChange}골드를 물었어요';
+      color = Palette.destroy;
     } else {
       switch (r.outcome) {
         case EnhanceOutcome.success:

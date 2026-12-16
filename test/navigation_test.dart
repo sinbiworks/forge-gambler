@@ -33,9 +33,10 @@ Future<void> tapText(WidgetTester tester, String text) async {
 }
 
 /// 영업 화면은 확률표 파일을 읽은 뒤에 그려진다. 파일 읽기는 테스트의 가짜 시계로는
-/// 흐르지 않을 때가 있어, 진짜 시간을 조금씩 흘려 보내며 망치 버튼이 보일 때까지 기다린다.
+/// 흐르지 않을 때가 있어, 진짜 시간을 조금씩 흘려 보내며 첫 손님의 [받기] 버튼이
+/// 보일 때까지 기다린다.
 Future<void> waitForForge(WidgetTester tester) async {
-  for (var i = 0; i < 100 && find.text('망치').evaluate().isEmpty; i++) {
+  for (var i = 0; i < 100 && find.text('받기').evaluate().isEmpty; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
@@ -98,7 +99,9 @@ void main() {
     await waitForForge(tester);
     expect(onTop(ForgeScreen), findsOneWidget);
 
-    // 1일째: 망치를 한 번 두드려 골드를 쓴 뒤 마감한다.
+    // 1일째: 첫 손님 주문을 받아 망치를 한 번 두드려 골드를 쓴 뒤 마감한다.
+    await tester.tap(find.text('받기'));
+    await tester.pump();
     await tester.tap(find.text('망치'));
     await wait(tester);
     final goldAfterHammer = textOf(tester, 'gold');

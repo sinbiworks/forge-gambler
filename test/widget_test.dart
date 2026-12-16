@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/app.dart';
+import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/forge_session.dart';
@@ -27,7 +28,9 @@ class FixedRandom implements Random {
   double nextDouble() => nextInt(100) / 100;
 }
 
-ForgeSession sessionWith(List<int> rolls) => ForgeSession(
+/// 굴림 값과 손님을 정해 둔 영업 상태. 손님은 모험가 한 명이고, +0 철검을 맡기며
+/// 목표 +[target]을 원한다(기본 +10이라 끝까지 두드려 볼 수 있다).
+ForgeSession sessionWith(List<int> rolls, {int target = 10}) => ForgeSession(
   EnhanceEngine(
     EnhanceTable.fromJson(
       jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
@@ -35,6 +38,14 @@ ForgeSession sessionWith(List<int> rolls) => ForgeSession(
     ),
     random: FixedRandom(rolls),
   ),
+  customers: ScriptedCustomers([
+    Order(
+      kind: CustomerKind.adventurer,
+      weaponName: '철검',
+      startLevel: 0,
+      target: target,
+    ),
+  ]),
 );
 
 /// 테스트용 시계. 타이밍 게이지가 이 시각을 읽으므로, 값을 바꿔 "언제 눌렀는지"를 정한다.
@@ -45,10 +56,12 @@ class FakeClock {
 }
 
 /// 영업 화면만 따로 띄운다. 갤럭시 S25+와 비슷한 세로 화면 크기로 맞춘다.
+/// [accept]가 true면 찾아온 첫 손님의 주문을 바로 받아 망치를 들 수 있게 한다.
 Future<void> pumpForge(
   WidgetTester tester,
   ForgeSession session, {
   FakeClock? clock,
+  bool accept = true,
 }) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.75;
@@ -59,6 +72,10 @@ Future<void> pumpForge(
       home: ForgeScreen(session: session, clock: c.call),
     ),
   );
+  if (accept) {
+    await tester.tap(find.text('받기'));
+    await tester.pump();
+  }
 }
 
 /// 망치를 누르고, 타이밍 확률을 보여 주는 0.3초가 지나 결과가 나올 때까지 기다린다.
@@ -103,19 +120,25 @@ void main() {
     await tapAndWait('영업 시작');
     await tapAndWait('일반 모드');
     // 확률표 파일 읽기는 진짜 시간이 흘러야 끝날 때가 있어 조금씩 기다린다.
-    for (var i = 0; i < 100 && find.text('망치').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 100 && find.text('받기').evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    // 영업을 열면 첫 손님이 찾아와 [받기]·[거절] 중 하나를 기다린다.
     expect(find.byType(ForgeScreen), findsOneWidget);
-    expect(find.text('망치'), findsOneWidget);
+    expect(find.text('받기'), findsOneWidget);
+    expect(find.text('거절'), findsOneWidget);
+    expect(find.text('새 손님'), findsOneWidget);
     expect(textOf(tester, 'day'), '1/5일');
     expect(textOf(tester, 'gold'), '100');
-    expect(textOf(tester, 'level'), '+0');
-    expect(find.text('성공 95%'), findsOneWidget);
+
+    await tester.tap(find.text('받기'));
+    await tester.pump();
+    expect(find.text('망치'), findsOneWidget);
+    expect(find.text('주문 진행 중'), findsOneWidget);
   });
 
   testWidgets('망치를 누르면 골드가 줄고 결과가 화면에 나온다', (tester) async {
@@ -133,7 +156,7 @@ void main() {
     expect(textOf(tester, 'result'), '유지. +1 그대로');
   });
 
-  testWidgets('파괴되면 잠깐 뒤 새 무기 받기 버튼이 나온다', (tester) async {
+  testWidgets('파괴되면 위약금을 물고, 잠깐 뒤 다음 손님을 부를 수 있다', (tester) async {
     // +0~+4 성공 다섯 번, +5에서 99는 파괴
     await pumpForge(tester, sessionWith([0, 0, 0, 0, 0, 99]));
 
@@ -141,20 +164,23 @@ void main() {
       await hammerAndWait(tester);
     }
 
+    // 비용 2+2+3+4+5+6 = 22, 위약금 40 → 100 - 22 - 40 = 38
     expect(textOf(tester, 'level'), '파괴');
-    expect(textOf(tester, 'result'), '파괴! +5 무기가 부서졌어요');
-    expect(find.text('새 무기 받기'), findsOneWidget);
+    expect(textOf(tester, 'result'), '파괴! 위약금 40골드를 물었어요');
+    expect(textOf(tester, 'gold'), '38');
+    expect(find.text('주문 실패'), findsOneWidget);
+    expect(find.text('다음 손님'), findsOneWidget);
 
     // 파괴 연출 1.2초 동안은 눌러도 반응하지 않는다.
-    await tester.tap(find.text('새 무기 받기'));
+    await tester.tap(find.text('다음 손님'));
     await tester.pump();
     expect(textOf(tester, 'level'), '파괴');
 
     await tester.pump(const Duration(milliseconds: 1300));
-    await tester.tap(find.text('새 무기 받기'));
+    await tester.tap(find.text('다음 손님'));
     await tester.pump();
     expect(textOf(tester, 'level'), '+0');
-    expect(find.text('망치'), findsOneWidget);
+    expect(find.text('받기'), findsOneWidget);
   });
 
   testWidgets('게이지 끝에서 누르면 빗나감이 뜨고 0.3초 뒤에 결과가 나온다', (tester) async {
@@ -176,7 +202,8 @@ void main() {
 
   testWidgets('가운데에서 이어서 누르면 퍼펙트와 연속 보너스가 뜬다', (tester) async {
     final clock = FakeClock();
-    await pumpForge(tester, sessionWith([0]), clock: clock);
+    // 목표 +4 주문: 게이지는 1.2초 왕복이다.
+    await pumpForge(tester, sessionWith([0], target: 4), clock: clock);
 
     // 게이지가 0초에 출발했으니, 1.2초 왕복의 4분의 1(0.3초)에 가운데를 지난다.
     clock.now = const Duration(milliseconds: 300);
@@ -194,5 +221,29 @@ void main() {
     expect(textOf(tester, 'timing'), '퍼펙트 +9%p (연속 +1)');
     await tester.pump(const Duration(milliseconds: 400));
     expect(textOf(tester, 'level'), '+2');
+  });
+
+  testWidgets('목표에 닿으면 납품하고 보수를 받는다', (tester) async {
+    await pumpForge(tester, sessionWith([0], target: 2));
+    expect(textOf(tester, 'order-target'), '철검 +0 → 목표 +2');
+    expect(textOf(tester, 'order-terms'), '보수 80 · 위약금 40 · 팁 24/단계');
+
+    await hammerAndWait(tester); // +1, 비용 2
+    await hammerAndWait(tester); // +2 납품, 비용 2, 보수 80
+    expect(textOf(tester, 'gold'), '176');
+    expect(textOf(tester, 'result'), '납품! +2 철검, 보수 +80골드');
+    expect(find.text('납품 완료'), findsOneWidget);
+    expect(find.text('다음 손님'), findsOneWidget);
+    expect(find.text('납품 +80골드'), findsOneWidget);
+  });
+
+  testWidgets('거절하면 다음 손님이 온다', (tester) async {
+    await pumpForge(tester, sessionWith([0]), accept: false);
+    expect(find.text('새 손님'), findsOneWidget);
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+    expect(find.text('새 손님'), findsOneWidget);
+    expect(find.text('받기'), findsOneWidget);
+    expect(textOf(tester, 'gold'), '100');
   });
 }
