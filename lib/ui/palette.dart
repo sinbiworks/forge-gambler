@@ -30,4 +30,18 @@ class Palette {
   // 글자
   static const Color text = Color(0xFFFFF4E0);
   static const Color textDim = Color(0xFFB9B3C9);
+
+  // 강화 결과 색 (확률 막대와 결과 문구가 같은 색을 쓴다)
+  static const Color success = Color(0xFF5FD068);
+  static const Color keep = Color(0xFF8C90A8);
+  static const Color down = Color(0xFFF2B33D);
+  static const Color destroy = Color(0xFFE5484D);
+
+  // 무기 단계별 빛 (기획안 아트 방향: +4~+6 푸른 빛, +7~+9 보라 빛, +10 금빛 불꽃)
+  static const Color glowBlue = Color(0xFF5AB4FF);
+  static const Color glowPurple = Color(0xFFB878FF);
+  static const Color glowGold = Color(0xFFFFD34D);
+
+  // 평판 하트
+  static const Color heart = Color(0xFFE5484D);
 }

@@ -15,6 +15,7 @@
 | 에셋 | 파일 | 만든 사람 / 출처 | 라이선스 | 규칙에 맞나 |
 | --- | --- | --- | --- | --- |
 | 타이틀 배경 (밤하늘, 용광로, 모루, 불티) | `lib/game/title_backdrop_game.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
+| 영업 화면 그림 (모루, 검, 부서진 조각, 금화, 버튼, 확률 막대) | `lib/ui/anvil_painter.dart`, `lib/ui/forge_screen.dart`, `lib/ui/pixel_button.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 타이틀 화면 스크린샷 | `docs/title_screen.png` | 이 앱의 테스트 렌더 화면 | 이 레포의 결과물 | 맞음 (안에 갈무리 폰트 글자가 보임) |
 | 갈무리(Galmuri) 2.40.3 한글 픽셀 폰트 | `assets/fonts/Galmuri11.ttf`, `assets/fonts/Galmuri11-Bold.ttf` | Lee Minseo (quiple), https://github.com/quiple/galmuri | SIL Open Font License 1.1 (`assets/fonts/Galmuri-OFL.txt`) | **안 맞음: 교체 필요** (OFL은 라이선스 문서를 함께 넣어야 함) |
 | 안드로이드 앱 아이콘 | `android/app/src/main/res/mipmap-*/ic_launcher.png` | Flutter 프로젝트 기본 아이콘 (Flutter 로고) | Flutter 템플릿 기본값, 로고는 Google 상표 | **안 맞음: 교체 필요** |

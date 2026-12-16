@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../game/title_backdrop_game.dart';
+import 'forge_screen.dart';
 import 'palette.dart';
+import 'pixel_button.dart';
 
 /// 앱을 켜면 처음 보이는 타이틀 화면.
 ///
@@ -27,19 +29,9 @@ class _TitleScreenState extends State<TitleScreen> {
     // 짧은 진동으로 눌렀다는 손맛을 준다(진동을 지원하지 않는 기기는 무시됨).
     HapticFeedback.lightImpact();
 
-    // 영업 화면은 아직 없으므로 안내만 띄운다.
-    // 영업 화면을 만들면 여기서 Navigator.push로 넘어가게 바꾸면 된다.
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          backgroundColor: Palette.night,
-          content: Text(
-            '영업 화면은 준비 중이에요!',
-            style: TextStyle(fontFamily: 'Galmuri11', color: Palette.text),
-          ),
-        ),
-      );
+    // 대장간 영업 화면으로 넘어간다. 뒤로 가기를 누르면 타이틀로 돌아온다.
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const ForgeScreen()));
   }
 
   @override
@@ -135,85 +127,6 @@ class _GameTitle extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// 둥근 모서리 없이 각진 픽셀아트 스타일 버튼.
-///
-/// 누르고 있는 동안 아래로 살짝 눌려 들어가 보이도록 그림자를 줄인다.
-class PixelButton extends StatefulWidget {
-  const PixelButton({super.key, required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  State<PixelButton> createState() => _PixelButtonState();
-}
-
-class _PixelButtonState extends State<PixelButton> {
-  bool _pressed = false;
-
-  static const double _depth = 6;
-
-  @override
-  Widget build(BuildContext context) {
-    final offset = _pressed ? _depth - 2 : 0.0;
-    return Semantics(
-      button: true,
-      label: widget.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTapUp: (_) {
-          setState(() => _pressed = false);
-          widget.onPressed();
-        },
-        child: SizedBox(
-          width: 220,
-          height: 64 + _depth,
-          child: Stack(
-            children: [
-              // 버튼 아래 그림자(두께)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: _depth,
-                height: 64,
-                child: Container(color: Palette.emberDark),
-              ),
-              // 버튼 윗면
-              Positioned(
-                left: 0,
-                right: 0,
-                top: offset,
-                height: 64,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: _pressed ? Palette.ember : Palette.forge,
-                    border: Border.all(color: Palette.nightDeep, width: 3),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    widget.label,
-                    style: const TextStyle(
-                      fontFamily: 'Galmuri11',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 24,
-                      color: Palette.text,
-                      shadows: [
-                        Shadow(color: Palette.emberDark, offset: Offset(2, 2)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -3,13 +3,13 @@
 손님이 주문한 강화 단계까지 무기를 두드려 맞추는 대장간 운영 도박 게임입니다.
 Flutter와 Flame(2D 게임 엔진)으로 만들고, 안드로이드 세로 화면을 기준으로 합니다.
 
-지금은 **타이틀 화면**과 **강화 확률 엔진**까지 만들어져 있습니다. 개발 순서는 [로드맵](docs/ROADMAP.md)에 있습니다.
+지금은 **타이틀 화면**, **강화 확률 엔진**, **영업 화면**까지 만들어져 있습니다. 개발 순서는 [로드맵](docs/ROADMAP.md)에 있습니다.
 
 ![타이틀 화면](docs/title_screen.png)
 
 - 밤하늘과 타오르는 용광로 배경 (Flame, 그림 파일 없이 코드로 그린 픽셀아트)
 - 게임 이름과 한 줄 소개, `영업 시작` 버튼 (Flutter 위젯)
-- `영업 시작`을 누르면 지금은 "영업 화면은 준비 중이에요!" 안내가 뜹니다
+- `영업 시작`을 누르면 영업 화면으로 넘어가, 망치 버튼으로 철검을 강화해 볼 수 있습니다(골드, 확률 막대, 열기 게이지 표시)
 
 | 항목 | 값 |
 | --- | --- |
@@ -29,6 +29,11 @@ lib/
   ui/
     palette.dart                 게임 색 모음 (용광로 주황, 밤 남색)
     title_screen.dart            타이틀 화면 (제목, 시작 버튼)
+    forge_screen.dart            영업 화면 (골드, 무기, 확률 막대, 열기 게이지, 망치 버튼)
+    anvil_painter.dart           모루와 검을 코드로 그리는 그림 (단계별 빛)
+    pixel_button.dart            각진 픽셀아트 버튼
+  data/
+    table_loader.dart            앱에 든 확률표 파일 읽기
   game/
     title_backdrop_game.dart     타이틀 배경 애니메이션 (Flame)
 assets/fonts/                    한글 픽셀 폰트 '갈무리' (OFL 라이선스)
@@ -43,6 +48,7 @@ test/                            위젯 테스트
 lib/logic/
   enhance_table.dart             강화 확률표 읽기와 성공 확률 보정 규칙
   enhance_engine.dart            망치 한 번의 결과(성공·유지·하락·파괴), 열기 게이지, 시드
+  forge_session.dart             영업 화면 상태(골드, 무기, 단계, 두드릴 수 없는 이유)
 assets/data/enhance_table.json   강화 확률표 데이터 (값만 고치면 밸런스가 바뀜)
 tool/simulate.dart               밸런스 시뮬레이터
 docs/ROADMAP.md                  하루 한 단계 개발 순서와 진행 상황
