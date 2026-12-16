@@ -1,0 +1,319 @@
+// 밸런스 시뮬레이터: 화면 없이 강화를 수천 번 돌려 평균 결과를 보여 준다.
+//
+// 실행 위치: 레포 맨 위 폴더(pubspec.yaml이 있는 곳)
+//   dart run tool/simulate.dart                 # 기본: 1만 번, 시드 42
+//   dart run tool/simulate.dart --runs 50000    # 더 많이 돌리기
+//   dart run tool/simulate.dart --seed 7        # 다른 운으로 돌리기
+//   dart run tool/simulate.dart --bonus 4       # 매 시도 타이밍 보정 +4%p로 가정
+//   dart run tool/simulate.dart --table 경로.json  # 다른 확률표로 비교
+//
+// 확률표 JSON(assets/data/enhance_table.json)만 고치고 다시 돌리면
+// 밸런스가 어떻게 바뀌는지 숫자로 바로 비교할 수 있다.
+
+// 명령줄 도구라서 결과를 print로 화면에 찍는다.
+// ignore_for_file: avoid_print
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:forge_gambler/logic/enhance_engine.dart';
+import 'package:forge_gambler/logic/enhance_table.dart';
+
+void main(List<String> args) {
+  final options = _parseArgs(args);
+  final table = EnhanceTable.fromJson(
+    jsonDecode(File(options.tablePath).readAsStringSync())
+        as Map<String, dynamic>,
+  );
+
+  print('대장간 도박사 밸런스 시뮬레이터');
+  print(
+    '확률표: ${options.tablePath} · 반복 ${options.runs}번 · 시드 ${options.seed}'
+    ' · 타이밍 보정 ${_signed(options.bonus)}%p',
+  );
+  print('');
+
+  _printTargetTable(table, options);
+  _printTimingTable(table, options);
+  _printRunModel(table, options);
+}
+
+// ---------------------------------------------------------------------------
+// 1. 목표 단계별: +0에서 시작해 목표까지 두드리면 어떻게 되나
+// ---------------------------------------------------------------------------
+
+void _printTargetTable(EnhanceTable table, _Options options) {
+  print('[1] +0에서 목표 단계까지 두드릴 때 (목표에 닿거나 파괴되면 멈춤)');
+  print('목표   도달률   파괴율   평균 망치질   평균 골드   열기 보너스 비율');
+  for (var target = 1; target <= table.maxLevel; target++) {
+    final engine = EnhanceEngine(table, seed: options.seed + target);
+    final stats = _OrderStats();
+    for (var i = 0; i < options.runs; i++) {
+      engine.resetHeat();
+      stats.add(
+        _forge(engine, startLevel: 0, target: target, bonus: options.bonus),
+      );
+    }
+    print(
+      '+${target.toString().padRight(4)} '
+      '${_pct(stats.reachRate).padLeft(6)}   '
+      '${_pct(stats.destroyRate).padLeft(6)}   '
+      '${stats.avgAttempts.toStringAsFixed(1).padLeft(9)}   '
+      '${stats.avgGold.toStringAsFixed(1).padLeft(9)}   '
+      '${_pct(stats.heatShare).padLeft(8)}',
+    );
+  }
+  print('');
+}
+
+// ---------------------------------------------------------------------------
+// 2. 망치 타이밍 실력에 따라 도달률이 얼마나 달라지나
+// ---------------------------------------------------------------------------
+
+void _printTimingTable(EnhanceTable table, _Options options) {
+  // 0: 보통 판정만, +4: 좋음 위주, +8: 퍼펙트, +12: 퍼펙트 연속 최대
+  const bonuses = [-3, 0, 4, 8, 12];
+  const targets = [5, 6, 7, 8, 9, 10];
+  print('[2] 타이밍 보정별 도달률 (+0에서 시작, 매 시도 같은 보정이라고 가정)');
+  print('목표  ${bonuses.map((b) => '${_signed(b)}%p'.padLeft(7)).join(' ')}');
+  for (final target in targets) {
+    final cells = <String>[];
+    for (final bonus in bonuses) {
+      final engine = EnhanceEngine(table, seed: options.seed * 31 + target);
+      final stats = _OrderStats();
+      for (var i = 0; i < options.runs; i++) {
+        engine.resetHeat();
+        stats.add(_forge(engine, startLevel: 0, target: target, bonus: bonus));
+      }
+      cells.add(_pct(stats.reachRate).padLeft(7));
+    }
+    print('+${target.toString().padRight(4)}${cells.join(' ')}');
+  }
+  print('');
+}
+
+// ---------------------------------------------------------------------------
+// 3. 임시 판 모델: 5일 영업 한 판을 아주 단순하게 흉내 낸다
+// ---------------------------------------------------------------------------
+//
+// 손님, 납품, 상점은 4~5단계 이후에 제대로 만든다. 여기서는 확률표가
+// 한 판 단위로 어떤 느낌인지 미리 보려고 기획안 표의 숫자만 빌려 왔다.
+// 가정:
+// - 1~2일차 손님 3명: 동네 주민(+3~+4)과 모험가(+5~+6) 반반
+// - 3~4일차 손님 3명: 주민, 모험가, 기사(+7) 각 1/3
+// - 5일차: 3~4일차 손님 2명 뒤 왕실 주문(+8). 왕실 특수 규칙은 빼고 계산
+// - 무기는 +0~+2로 맡겨진다. 목표에 닿으면 바로 납품(팁 노리지 않음)
+// - 거절, 포기, 부적, 골드 부족은 없음. 평판 하트 3개에서 파괴마다 -1
+// - 왕실 주문 성공이면 판 클리어, 실패하면 판 종료
+
+class _Customer {
+  const _Customer(
+    this.name,
+    this.minTarget,
+    this.maxTarget,
+    this.reward,
+    this.penalty,
+  );
+  final String name;
+  final int minTarget;
+  final int maxTarget;
+  final int reward;
+  final int penalty;
+}
+
+const _villager = _Customer('동네 주민', 3, 4, 30, 10);
+const _adventurer = _Customer('모험가', 5, 6, 80, 40);
+const _knight = _Customer('기사', 7, 7, 160, 100);
+const _royal = _Customer('왕실 주문', 8, 8, 400, 200);
+
+void _printRunModel(EnhanceTable table, _Options options) {
+  final rng = Random(options.seed);
+  final engine = EnhanceEngine(table, random: rng);
+
+  var cleared = 0;
+  var bankrupt = 0; // 평판 0으로 폐업
+  var royalFailed = 0;
+  var totalGold = 0;
+  var totalAttempts = 0;
+  var totalDestroys = 0;
+  final dayReached = List<int>.filled(6, 0);
+
+  for (var run = 0; run < options.runs; run++) {
+    engine.resetHeat();
+    var reputation = 3;
+    var gold = 0;
+    var attempts = 0;
+    var closed = false;
+
+    for (var day = 1; day <= 5 && !closed; day++) {
+      dayReached[day]++;
+      final customers = <_Customer>[];
+      if (day <= 2) {
+        for (var i = 0; i < 3; i++) {
+          customers.add(rng.nextBool() ? _villager : _adventurer);
+        }
+      } else {
+        const pool = [_villager, _adventurer, _knight];
+        final count = day == 5 ? 2 : 3;
+        for (var i = 0; i < count; i++) {
+          customers.add(pool[rng.nextInt(pool.length)]);
+        }
+        if (day == 5) customers.add(_royal);
+      }
+
+      for (final customer in customers) {
+        final target =
+            customer.minTarget +
+            rng.nextInt(customer.maxTarget - customer.minTarget + 1);
+        final result = _forge(
+          engine,
+          startLevel: rng.nextInt(3),
+          target: target,
+          bonus: options.bonus,
+        );
+        gold -= result.gold;
+        attempts += result.attempts;
+
+        final isRoyal = identical(customer, _royal);
+        if (result.reached) {
+          gold += customer.reward;
+          if (isRoyal) cleared++;
+        } else {
+          totalDestroys++;
+          gold -= customer.penalty;
+          reputation--;
+          if (isRoyal) {
+            royalFailed++;
+          } else if (reputation <= 0) {
+            bankrupt++;
+            closed = true;
+            break;
+          }
+        }
+      }
+    }
+
+    totalGold += gold;
+    totalAttempts += attempts;
+  }
+
+  final n = options.runs;
+  print('[3] 임시 판 모델 (5일 영업, 손님 15명, 바로 납품, 부적 없음)');
+  print('판 클리어율      ${_pct(cleared / n)}   (기획 목표: 첫 클리어 20~30%)');
+  print('왕실 주문 실패   ${_pct(royalFailed / n)}');
+  print('중간 폐업        ${_pct(bankrupt / n)}');
+  print('5일차까지 간 판  ${_pct(dayReached[5] / n)}');
+  print('판당 평균 파괴   ${(totalDestroys / n).toStringAsFixed(2)}번');
+  print('판당 평균 망치질 ${(totalAttempts / n).toStringAsFixed(1)}번');
+  print(
+    '판당 평균 순이익 ${(totalGold / n).toStringAsFixed(0)}골드 '
+    '(보수 - 위약금 - 시도 비용)',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 공통: 한 주문을 목표까지 두드리기
+// ---------------------------------------------------------------------------
+
+class _ForgeResult {
+  const _ForgeResult(this.reached, this.attempts, this.gold, this.heatAttempts);
+  final bool reached;
+  final int attempts;
+  final int gold;
+  final int heatAttempts;
+}
+
+/// [startLevel]부터 [target]에 닿거나 파괴될 때까지 두드린다.
+_ForgeResult _forge(
+  EnhanceEngine engine, {
+  required int startLevel,
+  required int target,
+  required int bonus,
+}) {
+  var level = startLevel;
+  var attempts = 0;
+  var gold = 0;
+  var heatAttempts = 0;
+  while (level < target) {
+    final r = engine.attempt(level, bonus: bonus);
+    attempts++;
+    gold += r.cost;
+    if (r.heatBonusUsed) heatAttempts++;
+    if (r.isDestroyed) return _ForgeResult(false, attempts, gold, heatAttempts);
+    level = r.toLevel;
+  }
+  return _ForgeResult(true, attempts, gold, heatAttempts);
+}
+
+class _OrderStats {
+  int count = 0;
+  int reached = 0;
+  int attempts = 0;
+  int gold = 0;
+  int heatAttempts = 0;
+
+  void add(_ForgeResult r) {
+    count++;
+    if (r.reached) reached++;
+    attempts += r.attempts;
+    gold += r.gold;
+    heatAttempts += r.heatAttempts;
+  }
+
+  double get reachRate => reached / count;
+  double get destroyRate => 1 - reachRate;
+  double get avgAttempts => attempts / count;
+  double get avgGold => gold / count;
+  double get heatShare => attempts == 0 ? 0 : heatAttempts / attempts;
+}
+
+// ---------------------------------------------------------------------------
+// 명령줄 옵션
+// ---------------------------------------------------------------------------
+
+class _Options {
+  int runs = 10000;
+  int seed = 42;
+  int bonus = 0;
+  String tablePath = 'assets/data/enhance_table.json';
+}
+
+_Options _parseArgs(List<String> args) {
+  final o = _Options();
+  for (var i = 0; i < args.length; i++) {
+    final key = args[i];
+    final value = i + 1 < args.length ? args[i + 1] : null;
+    switch (key) {
+      case '--runs':
+        o.runs = int.parse(value!);
+        i++;
+      case '--seed':
+        o.seed = int.parse(value!);
+        i++;
+      case '--bonus':
+        o.bonus = int.parse(value!);
+        i++;
+      case '--table':
+        o.tablePath = value!;
+        i++;
+      case '-h' || '--help':
+        print(
+          '사용법: dart run tool/simulate.dart '
+          '[--runs 10000] [--seed 42] [--bonus 0] [--table 경로.json]',
+        );
+        exit(0);
+      default:
+        stderr.writeln('모르는 옵션: $key (--help로 사용법 보기)');
+        exit(64);
+    }
+  }
+  if (o.runs <= 0) {
+    stderr.writeln('--runs는 1 이상이어야 해요.');
+    exit(64);
+  }
+  return o;
+}
+
+String _pct(double v) => '${(v * 100).toStringAsFixed(1)}%';
+String _signed(int v) => v > 0 ? '+$v' : '$v';

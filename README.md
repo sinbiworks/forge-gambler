@@ -3,7 +3,7 @@
 손님이 주문한 강화 단계까지 무기를 두드려 맞추는 대장간 운영 도박 게임입니다.
 Flutter와 Flame(2D 게임 엔진)으로 만들고, 안드로이드 세로 화면을 기준으로 합니다.
 
-지금은 **타이틀 화면**까지 만들어져 있습니다.
+지금은 **타이틀 화면**과 **강화 확률 엔진**까지 만들어져 있습니다. 개발 순서는 [로드맵](docs/ROADMAP.md)에 있습니다.
 
 ![타이틀 화면](docs/title_screen.png)
 
@@ -36,8 +36,17 @@ android/                         안드로이드 앱 설정
 test/                            위젯 테스트
 ```
 
-앞으로 확률, 손님, 부적 같은 게임 규칙은 화면과 분리한 순수 Dart 폴더(`lib/logic/` 예정)에 두어,
-화면 없이도 테스트와 밸런스 시뮬레이션을 돌릴 수 있게 할 계획입니다.
+확률, 손님, 부적 같은 게임 규칙은 화면과 분리한 순수 Dart 폴더(`lib/logic/`)에 두어,
+화면 없이도 테스트와 밸런스 시뮬레이션을 돌릴 수 있게 합니다.
+
+```
+lib/logic/
+  enhance_table.dart             강화 확률표 읽기와 성공 확률 보정 규칙
+  enhance_engine.dart            망치 한 번의 결과(성공·유지·하락·파괴), 열기 게이지, 시드
+assets/data/enhance_table.json   강화 확률표 데이터 (값만 고치면 밸런스가 바뀜)
+tool/simulate.dart               밸런스 시뮬레이터
+docs/ROADMAP.md                  하루 한 단계 개발 순서와 진행 상황
+```
 
 ---
 
@@ -218,8 +227,13 @@ flutter build apk --release
 flutter analyze         # 코드 검사
 flutter test            # 테스트 실행
 flutter run -d chrome   # 크롬 브라우저에서 빠르게 화면 보기
+dart run tool/simulate.dart              # 밸런스 시뮬레이터 (1만 번, 시드 42)
+dart run tool/simulate.dart --bonus 4    # 매 시도 타이밍 보정 +4%p로 가정
 ```
+
+시뮬레이터는 레포 맨 위 폴더(pubspec.yaml이 있는 곳)에서 실행합니다.
+`--runs`(반복 횟수), `--seed`(난수 시드), `--table`(다른 확률표 JSON) 옵션도 있습니다.
 
 ## 라이선스와 에셋 출처
 
-외부 에셋의 출처와 라이선스는 [ASSET_LICENSES.md](ASSET_LICENSES.md)에 기록합니다.
+그림, 소리, 폰트의 출처는 [CREDITS.md](CREDITS.md)에 기록합니다. 저작권 없는 에셋(CC0, 퍼블릭 도메인, 코드로 직접 만든 것)만 씁니다.
