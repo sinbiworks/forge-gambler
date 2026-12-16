@@ -6,11 +6,11 @@
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
 // - 손님과 주문, 납품, 위약금, 평판: 4~5단계
-// - 망치 타이밍 보정: 3단계 (지금은 항상 '보통' 판정, 보정 0%p)
 // - 일차 진행과 부적: 8~10단계
 
 import 'enhance_engine.dart';
 import 'enhance_table.dart';
+import 'hammer_timing.dart';
 
 /// 망치를 두드릴 수 없는 이유. 화면에서 버튼 아래 안내 문구로 쓴다.
 enum HammerBlock {
@@ -36,13 +36,18 @@ class ForgeSession {
     this.engine, {
     this.startGold = defaultStartGold,
     this.weaponName = '철검',
-  }) : _gold = startGold;
+    HammerTiming? timing,
+  }) : _gold = startGold,
+       timing = timing ?? HammerTiming();
 
   /// 시작 골드 기본값.
   static const int defaultStartGold = 100;
 
   final EnhanceEngine engine;
   final int startGold;
+
+  /// 망치질 타이밍 규칙(판정 구역, 퍼펙트 연속 보너스, 입력 보정, 자동 망치).
+  final HammerTiming timing;
 
   /// 모루 위 무기 이름. 손님이 생기면(4단계) 손님이 맡긴 무기로 바뀐다.
   final String weaponName;
@@ -53,6 +58,7 @@ class ForgeSession {
   int _hammerCount = 0;
   int _bestLevel = 0;
   AttemptResult? _lastResult;
+  TimingResult? _lastTiming;
 
   EnhanceTable get table => engine.table;
 
@@ -74,6 +80,13 @@ class ForgeSession {
   /// 바로 전 망치질 결과. 아직 두드리지 않았으면 null.
   AttemptResult? get lastResult => _lastResult;
 
+  /// 바로 전 망치질의 타이밍 판정. 아직 없으면 null.
+  TimingResult? get lastTiming => _lastTiming;
+
+  /// 이번 시도에서 타이밍 게이지 표시가 한 번 왕복하는 시간.
+  /// 높은 단계를 노릴수록 빨라진다(+8 이상 0.8초).
+  Duration get gaugePeriod => HammerTiming.periodFor(_level + 1);
+
   /// 열기 게이지: 성공 못 한 시도가 몇 번 이어졌는지(0~3).
   /// 게이지 칸 수보다 크게 쌓여도 화면에는 가득 찬 상태로만 보이도록 자른다.
   int get heat => engine.failStreak.clamp(0, table.heatFailStreak);
@@ -91,6 +104,13 @@ class ForgeSession {
     return engine.previewOdds(_level);
   }
 
+  /// 타이밍 보정 [bonus]%p를 더했을 때의 다음 시도 확률.
+  /// 망치를 누른 직후 "내 손이 바꾼 확률"을 0.3초 보여 줄 때 쓴다.
+  EnhanceOdds? oddsWithBonus(int bonus) {
+    if (!_hasWeapon || _level >= table.maxLevel) return null;
+    return engine.previewOdds(_level, bonus: bonus);
+  }
+
   /// 지금 두드릴 수 없다면 그 이유, 두드릴 수 있으면 null.
   HammerBlock? get hammerBlock {
     if (!_hasWeapon) return HammerBlock.noWeapon;
@@ -101,7 +121,25 @@ class ForgeSession {
 
   bool get canHammer => hammerBlock == null;
 
-  /// 망치를 한 번 내리친다.
+  /// 망치 버튼을 누른 순간의 타이밍을 판정한다(아직 강화는 하지 않는다).
+  ///
+  /// [elapsed]: 게이지 표시가 출발한 뒤 버튼을 누를 때까지의 시간.
+  /// 화면은 이 판정으로 보정된 확률 막대를 잠깐 보여 준 다음 [strike]를 부른다.
+  /// 두드릴 수 없는 상태면 null(퍼펙트 연속 기록도 건드리지 않는다).
+  TimingResult? judgeTiming(Duration elapsed) {
+    if (!canHammer) return null;
+    return timing.judge(elapsed, gaugePeriod);
+  }
+
+  /// 타이밍 판정 [t]의 보정을 넣어 망치를 내리친다.
+  AttemptResult? strike(TimingResult t) {
+    final result = hammer(bonus: t.bonus);
+    if (result != null) _lastTiming = t;
+    return result;
+  }
+
+  /// 망치를 한 번 내리친다. [bonus]는 성공 확률 보정(%p).
+  /// 보통은 [judgeTiming] → [strike] 순서로 쓰고, 이 함수는 보정을 직접 넣을 때 쓴다.
   ///
   /// 기획안 순서 그대로: 먼저 시도 비용을 내고, 엔진이 결과를 정하면
   /// 단계를 바꾼다. 파괴되면 무기가 사라진다.
@@ -132,6 +170,7 @@ class ForgeSession {
     _hasWeapon = true;
     _level = 0;
     _lastResult = null;
+    _lastTiming = null;
   }
 
   /// 골드가 바닥났을 때 처음부터 다시 시작한다(골드, 무기, 열기 게이지 모두 처음 상태).
@@ -142,6 +181,8 @@ class ForgeSession {
     _hammerCount = 0;
     _bestLevel = 0;
     _lastResult = null;
+    _lastTiming = null;
     engine.resetHeat();
+    timing.reset();
   }
 }

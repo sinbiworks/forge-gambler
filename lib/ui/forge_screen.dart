@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,25 +9,39 @@ import '../data/table_loader.dart';
 import '../logic/enhance_engine.dart';
 import '../logic/enhance_table.dart';
 import '../logic/forge_session.dart';
+import '../logic/hammer_timing.dart';
 import 'anvil_painter.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
+import 'timing_gauge.dart';
+
+/// 지금 시각을 돌려주는 함수. 타이밍 판정에 쓴다.
+/// 앱에서는 스톱워치를 쓰고, 테스트에서는 원하는 시각을 직접 넣는다.
+typedef GaugeClock = Duration Function();
+
+/// 앱이 쓰는 기본 시계: 화면이 처음 열린 뒤 흐른 실제 시간.
+GaugeClock _stopwatchClock() {
+  final watch = Stopwatch()..start();
+  return () => watch.elapsed;
+}
 
 /// 영업 화면(핵심 화면). 기획안 '화면 구성' 배치를 위에서 아래로 따른다.
 ///
 /// 1. 맨 위 줄: 일차, 골드, 평판 하트
 /// 2. 손님 카드 (손님은 4단계에서. 지금은 연습 영업 안내)
 /// 3. 가운데: 모루 위 무기, 큰 단계 숫자, 결과 문구, 확률 막대, 열기 게이지
-/// 4. 아래쪽: 화면 폭 절반 크기의 망치 버튼 (타이밍 게이지는 3단계에서)
+/// 4. 아래쪽: 타이밍 게이지와 화면 폭 절반 크기의 망치 버튼
 /// 5. 맨 아래 줄: 부적 슬롯 5칸 (부적은 8단계에서)
 ///
 /// 화면은 그리기만 하고, 규칙은 모두 [ForgeSession]이 처리한다.
 class ForgeScreen extends StatefulWidget {
   /// [session]을 넣으면 그걸 쓴다(테스트에서 시드를 고정할 때).
   /// 없으면 앱에 들어 있는 확률표를 읽어 새 영업을 시작한다.
-  const ForgeScreen({super.key, this.session});
+  /// [clock]을 넣으면 타이밍 판정에 그 시계를 쓴다(테스트용).
+  const ForgeScreen({super.key, this.session, this.clock});
 
   final ForgeSession? session;
+  final GaugeClock? clock;
 
   @override
   State<ForgeScreen> createState() => _ForgeScreenState();
@@ -64,7 +79,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
       backgroundColor: Palette.nightDeep,
       body: SafeArea(
         child: session != null
-            ? _ForgeBody(session: session)
+            ? _ForgeBody(session: session, clock: widget.clock)
             : Center(
                 child: Text(
                   _loadError == null ? '대장간 불을 지피는 중…' : '확률표를 읽지 못했어요',
@@ -77,16 +92,16 @@ class _ForgeScreenState extends State<ForgeScreen> {
 }
 
 class _ForgeBody extends StatefulWidget {
-  const _ForgeBody({required this.session});
+  const _ForgeBody({required this.session, this.clock});
 
   final ForgeSession session;
+  final GaugeClock? clock;
 
   @override
   State<_ForgeBody> createState() => _ForgeBodyState();
 }
 
-class _ForgeBodyState extends State<_ForgeBody>
-    with SingleTickerProviderStateMixin {
+class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   // 망치질 순간의 흔들림과 번쩍임을 0.25초 동안 그리는 타이머.
   // 기획안: 탭부터 결과까지 0.6초 안에 끝낸다.
   late final AnimationController _hit = AnimationController(
@@ -99,18 +114,127 @@ class _ForgeBodyState extends State<_ForgeBody>
   bool _locked = false;
   Timer? _unlockTimer;
 
+  // 망치를 누른 순간의 화면 흔들림(위아래). 판정이 좋을수록 세게 흔든다.
+  late final AnimationController _tap = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+  );
+
+  // ── 타이밍 게이지 ──
+  // 게이지 표시는 매 프레임 움직여야 해서, 화면 전체가 아니라 이 값만 바꾼다.
+  final ValueNotifier<double> _marker = ValueNotifier(0);
+  late final Ticker _gaugeTicker = createTicker((_) => _updateMarker());
+  late final GaugeClock _clock = widget.clock ?? _stopwatchClock();
+
+  /// 게이지 표시가 왼쪽 끝에서 출발한 시각.
+  Duration _gaugeStart = Duration.zero;
+
+  /// 망치를 눌러 판정은 났지만 아직 결과를 공개하지 않은 0.3초 동안의 판정.
+  TimingResult? _pending;
+  Timer? _revealTimer;
+
+  /// 퍼펙트 '히트스톱'(0.06초 멈춤) 중인지. 멈춘 동안 모루가 번쩍인다.
+  bool _hitStop = false;
+  Timer? _hitStopTimer;
+
+  /// 기획안: 누른 뒤 보정이 반영된 확률 막대를 0.3초 보여 주고 결과를 공개한다.
+  static const Duration revealDelay = Duration(milliseconds: 300);
+
+  /// 기획안: 퍼펙트는 히트스톱 0.06초.
+  static const Duration hitStopTime = Duration(milliseconds: 60);
+
   ForgeSession get _s => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncGauge();
+  }
 
   @override
   void dispose() {
     _hit.dispose();
+    _tap.dispose();
+    _gaugeTicker.dispose();
+    _marker.dispose();
     _unlockTimer?.cancel();
+    _revealTimer?.cancel();
+    _hitStopTimer?.cancel();
     super.dispose();
   }
 
+  /// 두드릴 수 있을 때만 게이지를 움직이고, 아니면 멈춘다(배터리 아끼기).
+  void _syncGauge() {
+    final shouldRun = _s.canHammer && !_locked;
+    if (shouldRun && !_gaugeTicker.isActive) {
+      _restartGauge();
+      _gaugeTicker.start();
+    } else if (!shouldRun && _gaugeTicker.isActive) {
+      _gaugeTicker.stop();
+      _marker.value = 0;
+    }
+  }
+
+  /// 표시를 왼쪽 끝으로 돌려 새로 출발시킨다. 매 망치질 뒤 같은 리듬으로 시작하게 한다.
+  void _restartGauge() {
+    _gaugeStart = _clock();
+    _marker.value = 0;
+  }
+
+  void _updateMarker() {
+    // 판정이 난 0.3초 동안은 표시가 맞은 자리에 멈춰 있다.
+    if (_pending != null) return;
+    _marker.value = HammerTiming.positionAt(
+      _clock() - _gaugeStart,
+      _s.gaugePeriod,
+    );
+  }
+
+  /// 망치 버튼에 손가락이 닿은 순간. 타이밍을 판정하고 0.3초 뒤 결과를 공개한다.
   void _onHammer() {
-    final result = _s.hammer();
-    if (result == null) return;
+    if (_pending != null || _locked) return;
+    final timing = _s.judgeTiming(_clock() - _gaugeStart);
+    if (timing == null) return;
+
+    _pending = timing;
+    _marker.value = timing.position;
+
+    // 판정마다 손맛을 다르게: 퍼펙트는 강한 진동과 히트스톱, 좋음은 약한 진동.
+    switch (timing.grade) {
+      case TimingGrade.perfect:
+        HapticFeedback.heavyImpact();
+        _hitStop = true;
+        _hitStopTimer?.cancel();
+        _hitStopTimer = Timer(hitStopTime, () {
+          if (!mounted) return;
+          setState(() => _hitStop = false);
+          _tap.forward(from: 0);
+        });
+      case TimingGrade.good:
+        HapticFeedback.lightImpact();
+        _tap.forward(from: 0);
+      case TimingGrade.normal:
+      case TimingGrade.miss:
+        _tap.forward(from: 0);
+    }
+
+    _revealTimer?.cancel();
+    _revealTimer = Timer(revealDelay, _reveal);
+    setState(() {});
+  }
+
+  /// 0.3초가 지나면 타이밍 보정을 넣어 실제로 강화한다.
+  void _reveal() {
+    final timing = _pending;
+    if (!mounted || timing == null) return;
+    _pending = null;
+
+    final result = _s.strike(timing);
+    if (result == null) {
+      setState(() {});
+      _syncGauge();
+      return;
+    }
 
     // 결과마다 손에 오는 진동을 다르게 준다.
     switch (result.outcome) {
@@ -126,20 +250,30 @@ class _ForgeBodyState extends State<_ForgeBody>
     }
 
     _hit.forward(from: 0);
+    _restartGauge();
     setState(() {});
+    _syncGauge();
   }
 
   void _lockFor(Duration d) {
     _locked = true;
     _unlockTimer?.cancel();
     _unlockTimer = Timer(d, () {
-      if (mounted) setState(() => _locked = false);
+      if (!mounted) return;
+      setState(() => _locked = false);
+      _syncGauge();
     });
   }
 
-  void _onNewWeapon() => setState(_s.newWeapon);
+  void _onNewWeapon() {
+    setState(_s.newWeapon);
+    _syncGauge();
+  }
 
-  void _onRestart() => setState(_s.restart);
+  void _onRestart() {
+    setState(_s.restart);
+    _syncGauge();
+  }
 
   void _onCharmSlotLongPress() {
     ScaffoldMessenger.of(context)
@@ -159,33 +293,95 @@ class _ForgeBodyState extends State<_ForgeBody>
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            children: [
-              _TopBar(gold: _s.gold),
-              const SizedBox(height: 10),
-              _PracticeCard(weaponName: _s.weaponName),
-              const SizedBox(height: 8),
-              // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
-              // 모루 그림이 그만큼 커지거나 작아진다.
-              Expanded(child: _buildAnvilArea()),
-              const SizedBox(height: 8),
-              _OddsBar(odds: _s.nextOdds),
-              const SizedBox(height: 10),
-              _HeatGauge(
-                heat: _s.heat,
-                max: _s.table.heatFailStreak,
-                bonus: _s.table.heatBonus,
-              ),
-              const SizedBox(height: 14),
-              _buildActionButton(constraints.maxWidth),
-              const SizedBox(height: 14),
-              _CharmSlots(onLongPress: _onCharmSlotLongPress),
-            ],
+        return AnimatedBuilder(
+          animation: _tap,
+          builder: (context, child) {
+            // 망치가 닿는 순간 화면 전체가 아래로 툭 내려앉았다가 돌아온다.
+            final t = _tap.value;
+            final strength = _tapStrength();
+            final dy = _tap.isAnimating ? sin(t * pi) * strength : 0.0;
+            return Transform.translate(offset: Offset(0, dy), child: child);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Column(
+              children: [
+                _TopBar(gold: _s.gold),
+                const SizedBox(height: 10),
+                _PracticeCard(weaponName: _s.weaponName),
+                const SizedBox(height: 8),
+                // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
+                // 모루 그림이 그만큼 커지거나 작아진다.
+                Expanded(child: _buildAnvilArea()),
+                const SizedBox(height: 8),
+                // 누르기 전에는 기본 확률, 누른 뒤 0.3초는 타이밍이 반영된 확률.
+                _OddsBar(
+                  odds: _pending == null
+                      ? _s.nextOdds
+                      : _s.oddsWithBonus(_pending!.bonus),
+                  timingBonus: _pending?.bonus,
+                ),
+                const SizedBox(height: 10),
+                _HeatGauge(
+                  heat: _s.heat,
+                  max: _s.table.heatFailStreak,
+                  bonus: _s.table.heatBonus,
+                ),
+                const SizedBox(height: 10),
+                _buildTimingGauge(),
+                const SizedBox(height: 8),
+                _buildActionButton(constraints.maxWidth),
+                const SizedBox(height: 12),
+                _CharmSlots(onLongPress: _onCharmSlotLongPress),
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  /// 판정에 따른 화면 흔들림 세기(픽셀). 빗나감은 헛손질이라 거의 안 흔들린다.
+  double _tapStrength() {
+    final grade = (_pending ?? _s.lastTiming)?.grade;
+    return switch (grade) {
+      TimingGrade.perfect => 7,
+      TimingGrade.good => 4,
+      TimingGrade.normal => 2,
+      TimingGrade.miss || null => 1,
+    };
+  }
+
+  /// 타이밍 게이지와 그 아래 안내 한 줄.
+  Widget _buildTimingGauge() {
+    final shown = _pending ?? _s.lastTiming;
+    final active = _s.canHammer && !_locked;
+
+    String caption;
+    Color color;
+    if (shown != null) {
+      caption = shown.label;
+      if (shown.comboBonus > 0) caption += ' (연속 +${shown.comboBonus})';
+      color = shown.grade == TimingGrade.miss
+          ? Palette.textDim
+          : colorForGrade(shown.grade);
+    } else {
+      caption = '가운데에서 누르면 퍼펙트 +${TimingGrade.perfect.bonus}%p';
+      color = Palette.textDim;
+    }
+    // 퍼펙트가 이어지는 중이면 다음 퍼펙트에 붙을 보너스를 알려 준다.
+    final next = _s.timing.nextComboBonus;
+    if (_pending == null && next > 0) {
+      caption += ' · 다음 퍼펙트 +${TimingGrade.perfect.bonus + next}%p';
+    }
+
+    return TimingGauge(
+      zones: _s.timing.zones,
+      marker: _marker,
+      caption: caption,
+      captionColor: color,
+      active: active,
+      highlight: _pending?.grade,
     );
   }
 
@@ -198,7 +394,9 @@ class _ForgeBodyState extends State<_ForgeBody>
         final active = _hit.isAnimating;
         final shake = active ? sin(t * pi * 6) * 6 * (1 - t) : 0.0;
         final success = _s.lastResult?.outcome == EnhanceOutcome.success;
-        final flash = active && success ? (1 - t) * 0.7 : 0.0;
+        final flash = _hitStop
+            ? 0.9 // 퍼펙트 히트스톱: 0.06초 동안 모루가 하얗게 번쩍이며 멈춘다
+            : (active && success ? (1 - t) * 0.7 : 0.0);
 
         return Column(
           children: [
@@ -270,6 +468,7 @@ class _ForgeBodyState extends State<_ForgeBody>
       height: 72,
       fontSize: 26,
       enabled: !_locked,
+      fireOnDown: true, // 손가락이 닿는 순간으로 판정한다
       onPressed: _onHammer,
     );
   }
@@ -443,10 +642,14 @@ class _ResultLine extends StatelessWidget {
 
 /// 성공·유지·하락·파괴 확률 막대. 기획안: 숨기지 않고 항상 보여 준다.
 class _OddsBar extends StatelessWidget {
-  const _OddsBar({required this.odds});
+  const _OddsBar({required this.odds, this.timingBonus});
 
   /// null이면(무기가 없거나 +10) 회색 빈 막대.
   final EnhanceOdds? odds;
+
+  /// 망치를 누른 직후 0.3초 동안만 들어오는 타이밍 보정(%p).
+  /// 있으면 막대 테두리를 판정 색으로 바꿔 "내 손이 바꾼 확률"임을 보여 준다.
+  final int? timingBonus;
 
   @override
   Widget build(BuildContext context) {
@@ -465,7 +668,15 @@ class _OddsBar extends StatelessWidget {
           height: 18,
           decoration: BoxDecoration(
             color: Palette.stoneDark,
-            border: Border.all(color: Palette.nightDeep, width: 2),
+            border: Border.all(
+              color: switch (timingBonus) {
+                null => Palette.nightDeep,
+                > 0 => Palette.spark,
+                < 0 => Palette.destroy,
+                _ => Palette.textDim,
+              },
+              width: 2,
+            ),
           ),
           child: Row(
             children: [

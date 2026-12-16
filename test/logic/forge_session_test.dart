@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/forge_session.dart';
+import 'package:forge_gambler/logic/hammer_timing.dart';
 
 EnhanceTable loadRealTable() => EnhanceTable.fromJson(
   jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
@@ -138,5 +139,68 @@ void main() {
       s.nextOdds,
       const EnhanceOdds(success: 80, keep: 20, down: 0, destroy: 0),
     );
+  });
+
+  group('망치질 타이밍(3단계)', () {
+    const center = Duration(milliseconds: 300); // 1.2초 왕복에서 가운데
+    const edge = Duration(milliseconds: 10); // 왼쪽 끝 빗나감
+
+    test('높은 단계를 노릴수록 게이지가 빨라진다', () {
+      final s = sessionWith([0], startGold: 1000);
+      expect(s.gaugePeriod, const Duration(milliseconds: 1200)); // +0 → +1
+      for (var i = 0; i < 7; i++) {
+        s.hammer();
+      }
+      expect(s.level, 7);
+      expect(s.gaugePeriod, const Duration(milliseconds: 800)); // +7 → +8
+    });
+
+    test('퍼펙트 보정이 실제 시도 확률에 들어간다', () {
+      // +5까지 다섯 번 성공 후, +5에서 퍼펙트로 두드린다.
+      final s = sessionWith([0, 0, 0, 0, 0, 0], startGold: 1000);
+      for (var i = 0; i < 5; i++) {
+        s.hammer();
+      }
+      // +6을 노리니 게이지는 1.0초 왕복, 가운데는 그 4분의 1인 0.25초.
+      expect(s.gaugePeriod, const Duration(milliseconds: 1000));
+      final t = s.judgeTiming(const Duration(milliseconds: 250))!;
+      expect(t.grade, TimingGrade.perfect);
+      // 기본 55/20/20/5에 +8%p: 파괴 5 → 하락 3 순서로 깎는다.
+      const boosted = EnhanceOdds(success: 63, keep: 20, down: 17, destroy: 0);
+      expect(s.oddsWithBonus(t.bonus), boosted);
+
+      final r = s.strike(t)!;
+      expect(r.odds, boosted);
+      expect(s.lastTiming, t);
+      expect(s.level, 6);
+    });
+
+    test('빗나감은 성공 확률을 3%p 깎아 유지로 보낸다', () {
+      final s = sessionWith([0]);
+      final t = s.judgeTiming(edge)!;
+      expect(t.grade, TimingGrade.miss);
+      final r = s.strike(t)!;
+      expect(
+        r.odds,
+        const EnhanceOdds(success: 92, keep: 8, down: 0, destroy: 0),
+      );
+    });
+
+    test('두드릴 수 없으면 판정하지 않고 퍼펙트 연속도 그대로다', () {
+      final s = sessionWith([0], startGold: 1);
+      expect(s.canHammer, isFalse);
+      expect(s.judgeTiming(center), isNull);
+      expect(s.timing.perfectStreak, 0);
+    });
+
+    test('처음부터 다시 하면 퍼펙트 연속 기록도 지워진다', () {
+      final s = sessionWith([0], startGold: 1000);
+      s.strike(s.judgeTiming(center)!);
+      s.strike(s.judgeTiming(center)!);
+      expect(s.timing.perfectStreak, 2);
+      s.restart();
+      expect(s.timing.perfectStreak, 0);
+      expect(s.lastTiming, isNull);
+    });
   });
 }

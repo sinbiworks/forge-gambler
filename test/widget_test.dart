@@ -36,12 +36,34 @@ ForgeSession sessionWith(List<int> rolls) => ForgeSession(
   ),
 );
 
+/// 테스트용 시계. 타이밍 게이지가 이 시각을 읽으므로, 값을 바꿔 "언제 눌렀는지"를 정한다.
+/// 0이면 게이지 표시가 왼쪽 끝(빗나감)에 있다.
+class FakeClock {
+  Duration now = Duration.zero;
+  Duration call() => now;
+}
+
 /// 영업 화면만 따로 띄운다. 갤럭시 S25+와 비슷한 세로 화면 크기로 맞춘다.
-Future<void> pumpForge(WidgetTester tester, ForgeSession session) async {
+Future<void> pumpForge(
+  WidgetTester tester,
+  ForgeSession session, {
+  FakeClock? clock,
+}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.75;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: ForgeScreen(session: session)));
+  final c = clock ?? FakeClock();
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ForgeScreen(session: session, clock: c.call),
+    ),
+  );
+}
+
+/// 망치를 누르고, 타이밍 확률을 보여 주는 0.3초가 지나 결과가 나올 때까지 기다린다.
+Future<void> hammerAndWait(WidgetTester tester) async {
+  await tester.tap(find.text('망치'));
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 String textOf(WidgetTester tester, String key) =>
@@ -77,15 +99,13 @@ void main() {
   testWidgets('망치를 누르면 골드가 줄고 결과가 화면에 나온다', (tester) async {
     await pumpForge(tester, sessionWith([0, 99]));
 
-    await tester.tap(find.text('망치'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await hammerAndWait(tester);
     expect(textOf(tester, 'gold'), '98');
     expect(textOf(tester, 'level'), '+1');
     expect(textOf(tester, 'result'), '성공! +0 → +1');
     expect(find.text('성공 90%'), findsOneWidget); // +1의 확률로 바뀜
 
-    await tester.tap(find.text('망치'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await hammerAndWait(tester);
     expect(textOf(tester, 'gold'), '96');
     expect(textOf(tester, 'level'), '+1');
     expect(textOf(tester, 'result'), '유지. +1 그대로');
@@ -96,8 +116,7 @@ void main() {
     await pumpForge(tester, sessionWith([0, 0, 0, 0, 0, 99]));
 
     for (var i = 0; i < 6; i++) {
-      await tester.tap(find.text('망치'));
-      await tester.pump(const Duration(milliseconds: 300));
+      await hammerAndWait(tester);
     }
 
     expect(textOf(tester, 'level'), '파괴');
@@ -114,5 +133,44 @@ void main() {
     await tester.pump();
     expect(textOf(tester, 'level'), '+0');
     expect(find.text('망치'), findsOneWidget);
+  });
+
+  testWidgets('게이지 끝에서 누르면 빗나감이 뜨고 0.3초 뒤에 결과가 나온다', (tester) async {
+    await pumpForge(tester, sessionWith([0]));
+    expect(textOf(tester, 'timing'), '가운데에서 누르면 퍼펙트 +8%p');
+
+    await tester.tap(find.text('망치'));
+    await tester.pump(const Duration(milliseconds: 100));
+    // 판정은 바로 보이지만, 결과는 아직 공개 전이다.
+    expect(textOf(tester, 'timing'), '빗나감 -3%p');
+    expect(find.text('성공 92%'), findsOneWidget); // 95 - 3
+    expect(textOf(tester, 'level'), '+0');
+    expect(textOf(tester, 'gold'), '100');
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(textOf(tester, 'level'), '+1');
+    expect(textOf(tester, 'gold'), '98');
+  });
+
+  testWidgets('가운데에서 이어서 누르면 퍼펙트와 연속 보너스가 뜬다', (tester) async {
+    final clock = FakeClock();
+    await pumpForge(tester, sessionWith([0]), clock: clock);
+
+    // 게이지가 0초에 출발했으니, 1.2초 왕복의 4분의 1(0.3초)에 가운데를 지난다.
+    clock.now = const Duration(milliseconds: 300);
+    await tester.tap(find.text('망치'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(textOf(tester, 'timing'), '퍼펙트 +8%p');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(textOf(tester, 'level'), '+1');
+    expect(textOf(tester, 'timing'), '퍼펙트 +8%p · 다음 퍼펙트 +9%p');
+
+    // 결과가 나오면 게이지가 그 시각에 다시 출발한다. 다시 0.3초 뒤에 누른다.
+    clock.now += const Duration(milliseconds: 300);
+    await tester.tap(find.text('망치'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(textOf(tester, 'timing'), '퍼펙트 +9%p (연속 +1)');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(textOf(tester, 'level'), '+2');
   });
 }
