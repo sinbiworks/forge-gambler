@@ -1,4 +1,4 @@
-// 손님과 주문(4단계) 테스트. 화면 없이 규칙만 확인한다.
+// 손님과 주문(4단계), 납품 결정과 하루 흐름(5단계) 테스트. 화면 없이 규칙만 확인한다.
 //
 // 실행 위치: 레포 맨 위 폴더에서 `flutter test`
 
@@ -115,14 +115,20 @@ void main() {
       expect(s.hammer(), isNull);
     });
 
-    test('목표 단계에 닿으면 바로 납품하고 보수를 받는다', () {
+    test('목표 단계에 닿으면 납품을 고를 수 있고, 납품하면 보수를 받는다', () {
       final s = shopWith([order(CustomerKind.villager, 3, start: 1)], [0]);
       s.acceptOffer();
       expect(s.canHammer, isTrue);
 
       s.hammer(); // +1 → +2, 비용 2
+      expect(s.isAtDecision, isFalse);
+      s.deliver(); // 목표 전에는 납품이 안 된다
       expect(s.order, isNotNull);
       s.hammer(); // +2 → +3, 비용 3 → 목표 도달
+      expect(s.order, isNotNull, reason: '바로 납품하지 않고 고르게 한다');
+      expect(s.isAtDecision, isTrue);
+      expect(s.payoutNow, 30);
+      s.deliver();
       expect(s.order, isNull);
       expect(s.gold, 100 - 2 - 3 + 30);
       expect(s.lastRecord!.outcome, OrderOutcome.delivered);
@@ -176,7 +182,8 @@ void main() {
     test('주문이 끝나면 다음 손님을 불러야 새 주문이 온다', () {
       final s = shopWith([order(CustomerKind.villager, 3, start: 2)], [0]);
       s.acceptOffer();
-      s.hammer(); // +2 → +3 납품
+      s.hammer(); // +2 → +3
+      s.deliver();
       expect(s.offer, isNull);
       expect(s.order, isNull);
       s.callNextCustomer();
@@ -193,6 +200,110 @@ void main() {
       s.startDay(2);
       expect(s.day, 2);
       expect(s.offer, isNotNull);
+    });
+  });
+
+  group('납품 결정과 하루 흐름(5단계)', () {
+    test('한 번 더 성공하고 납품하면 넘긴 단계만큼 팁이 붙는다', () {
+      final s = shopWith([order(CustomerKind.villager, 3, start: 2)], [0])
+        ..acceptOffer();
+      s.hammer(); // +2 → +3, 비용 3
+      expect(s.isAtDecision, isTrue);
+      expect(s.payoutNow, 30);
+      expect(s.payoutIfOneMore, 36); // 팁 6(보수의 20%)
+      s.hammer(); // 한 번 더: +3 → +4, 비용 4
+      expect(s.isAtDecision, isTrue);
+      s.deliver();
+      final r = s.lastRecord!;
+      expect(r.outcome, OrderOutcome.delivered);
+      expect(r.level, 4);
+      expect(r.goldChange, 36);
+      expect(r.hammerCost, 7);
+      expect(r.net, 29);
+      expect(s.gold, 100 - 7 + 36);
+    });
+
+    test('한 번 더 가다 깨지면 보수는 없고 위약금만 남는다', () {
+      // 모험가 +4 → 목표 +5. +5에서 99는 파괴.
+      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [
+        0,
+        99,
+      ])..acceptOffer();
+      s.hammer(); // +4 → +5, 비용 5
+      expect(s.isAtDecision, isTrue);
+      s.hammer(); // 한 번 더: 파괴, 비용 6
+      expect(s.order, isNull);
+      expect(s.lastRecord!.outcome, OrderOutcome.destroyed);
+      expect(s.lastRecord!.goldChange, -40);
+      expect(s.gold, 100 - 5 - 6 - 40);
+    });
+
+    test('한 번 더 가다 하락해서 목표 아래로 내려가면 다시 두드려야 한다', () {
+      // +5에서 80은 하락(성공 55, 유지 20, 하락 20).
+      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [
+        0,
+        80,
+      ])..acceptOffer();
+      s.hammer(); // +5
+      s.hammer(); // 하락 → +4
+      expect(s.level, 4);
+      expect(s.isAtDecision, isFalse);
+      s.deliver();
+      expect(s.order, isNotNull, reason: '목표 아래에서는 납품할 수 없다');
+    });
+
+    test('포기하면 무기를 돌려주고 위약금 절반을 낸다', () {
+      final s = shopWith([order(CustomerKind.adventurer, 6)], [0])
+        ..acceptOffer();
+      s.hammer(); // +0 → +1, 비용 2
+      expect(s.giveUpPenalty, 20);
+      s.giveUp();
+      expect(s.order, isNull);
+      expect(s.hasWeapon, isFalse);
+      expect(s.hammerBlock, HammerBlock.noOrder);
+      expect(s.lastRecord!.outcome, OrderOutcome.gaveUp);
+      expect(s.lastRecord!.goldChange, -20);
+      expect(s.gold, 100 - 2 - 20);
+    });
+
+    test('하루에 손님 3명을 받으면(거절 포함) 그날 영업이 끝난다', () {
+      final s = shopWith([order(CustomerKind.villager, 3, start: 2)], [0]);
+      expect(s.customersSeenToday, 1);
+      s.rejectOffer(); // 1번째 손님 거절 → 2번째 손님
+      expect(s.customersSeenToday, 2);
+      s.acceptOffer();
+      s.hammer();
+      s.deliver();
+      expect(s.isDayDone, isFalse);
+      s.callNextCustomer(); // 3번째 손님
+      expect(s.customersSeenToday, 3);
+      s.rejectOffer();
+      expect(s.offer, isNull, reason: '오늘 손님은 3명까지');
+      expect(s.isDayDone, isTrue);
+      s.callNextCustomer();
+      expect(s.offer, isNull);
+
+      s.startDay(2);
+      expect(s.isDayDone, isFalse);
+      expect(s.offer, isNotNull);
+      expect(s.customersSeenToday, 1);
+      expect(s.recordsOfDay(1), hasLength(3));
+    });
+
+    test('판 기록: 납품 수와 가장 높게 납품한 단계', () {
+      final s = shopWith([
+        order(CustomerKind.villager, 3, start: 2),
+        order(CustomerKind.villager, 4, start: 3),
+      ], [0])..acceptOffer();
+      expect(s.bestDeliveredLevel, isNull);
+      s.hammer();
+      s.deliver(); // +3 납품
+      s.callNextCustomer();
+      s.acceptOffer();
+      s.hammer();
+      s.deliver(); // +4 납품
+      expect(s.deliveredCount, 2);
+      expect(s.bestDeliveredLevel, 4);
     });
   });
 }

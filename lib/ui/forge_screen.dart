@@ -17,6 +17,7 @@ import 'customer_portrait.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
 import 'screens/game_page.dart';
+import 'screens/result_screen.dart';
 import 'timing_gauge.dart';
 
 /// 지금 시각을 돌려주는 함수. 타이밍 판정에 쓴다.
@@ -108,6 +109,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                   clock: widget.clock,
                   onHome: () => confirmLeaveRun(context),
                   onCloseDay: _closeDay,
+                  onBroke: _endBroke,
                 )
               : Center(
                   child: Text(
@@ -127,6 +129,19 @@ class _ForgeScreenState extends State<ForgeScreen> {
   void _closeDay() {
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
+
+  /// 골드가 바닥나 더 영업할 수 없을 때: 판을 실패로 끝내고 결과 화면으로.
+  void _endBroke() {
+    Navigator.pushReplacementNamed(
+      context,
+      Routes.result,
+      arguments: ResultArgs(
+        success: false,
+        run: _run,
+        reason: '골드가 바닥나 대장간 문을 닫았어요',
+      ),
+    );
+  }
 }
 
 class _ForgeBody extends StatefulWidget {
@@ -135,6 +150,7 @@ class _ForgeBody extends StatefulWidget {
     required this.run,
     required this.onHome,
     required this.onCloseDay,
+    required this.onBroke,
     this.clock,
   });
 
@@ -142,6 +158,7 @@ class _ForgeBody extends StatefulWidget {
   final RunState run;
   final VoidCallback onHome;
   final VoidCallback onCloseDay;
+  final VoidCallback onBroke;
   final GaugeClock? clock;
 
   @override
@@ -330,8 +347,42 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     _syncGauge();
   }
 
-  void _onRestart() {
-    setState(_s.restart);
+  /// 목표에 닿은 무기를 손님에게 건넨다(보수 + 팁).
+  void _onDeliver() {
+    if (_pending != null || _locked) return;
+    HapticFeedback.mediumImpact();
+    setState(_s.deliver);
+    _syncGauge();
+  }
+
+  /// 강화 도중 무기를 돌려준다. 실수로 누르는 일을 막으려고 한 번 묻는다.
+  Future<void> _onGiveUp() async {
+    if (_pending != null || _locked) return;
+    final penalty = _s.giveUpPenalty;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Palette.night,
+        title: const Text('포기할까요?', style: TextStyle(color: Palette.text)),
+        content: Text(
+          '무기를 손님에게 돌려주고 위약금 $penalty골드를 내요.',
+          style: const TextStyle(color: Palette.textDim),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('계속 두드리기'),
+          ),
+          TextButton(
+            key: const ValueKey('give-up-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('포기', style: TextStyle(color: Palette.destroy)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(_s.giveUp);
     _syncGauge();
   }
 
@@ -368,7 +419,12 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
               children: [
                 _buildNavRow(),
                 const SizedBox(height: 8),
-                _TopBar(dayLabel: widget.run.dayLabel, gold: _s.gold),
+                _TopBar(
+                  dayLabel: widget.run.dayLabel,
+                  gold: _s.gold,
+                  customers:
+                      '손님 ${_s.customersSeenToday}/${ForgeSession.customersPerDay}',
+                ),
                 const SizedBox(height: 10),
                 _CustomerCard(session: _s),
                 const SizedBox(height: 8),
@@ -420,7 +476,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         SmallNavButton(
           key: const ValueKey('close-day'),
           label: '마감',
-          enabled: !busy,
+          // 오늘 손님을 다 받아야 마감할 수 있다(기획안: 손님 3명이 끝나면 다음 날로).
+          enabled: !busy && _s.isDayDone,
           onPressed: widget.onCloseDay,
         ),
       ],
@@ -510,32 +567,30 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   }
 
   /// 망치 버튼 자리. 상황에 따라 알맞은 버튼만 보여 준다.
-  /// - 손님이 기다림: [받기] [거절] 두 버튼
-  /// - 주문 진행 중: 망치 (시도 비용 표시)
-  /// - 주문이 끝남(납품 또는 파괴): 다음 손님
-  /// - 주문 중 골드가 모자람: 처음부터
+  /// - 손님이 기다림: [거절] [받기]
+  /// - 주문 진행 중, 목표 아래: [포기] [망치]
+  /// - 목표에 닿음: [납품] [한 번 더] (한 번 더는 망치와 같이 타이밍으로 판정)
+  /// - 주문 중 골드가 모자람: [포기]
+  /// - 주문이 끝남: [다음 손님], 오늘 손님을 다 받았으면 [마감하기]
+  /// - 골드가 바닥남: [결과 보기]
   Widget _buildActionButton(double screenWidth) {
     // 기획안: 망치 버튼은 화면 폭의 절반, 엄지가 닿는 아래쪽.
     final width = max(160.0, screenWidth / 2);
+    // 두 버튼을 나란히 둘 때: 화면 가장자리 여백(16+16)과 버튼 사이(12)를 빼고 반씩.
+    final half = (screenWidth - 32 - 12) / 2;
     final block = _s.hammerBlock;
     final offer = _s.offer;
+    final order = _s.order;
 
     if (offer != null) {
-      // 두 버튼을 나란히. 화면 가장자리 여백(16+16)과 버튼 사이(12)를 빼고 반씩.
-      final half = (screenWidth - 32 - 12) / 2;
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          PixelButton(
+          _dimButton(
             key: const ValueKey('reject'),
             label: '거절',
             subLabel: '다음 손님으로',
             width: half,
-            height: 72,
-            fontSize: 22,
-            color: Palette.nightLight,
-            pressedColor: Palette.nightMid,
-            shadowColor: Palette.night,
             onPressed: _onReject,
           ),
           const SizedBox(width: 12),
@@ -552,60 +607,168 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       );
     }
 
-    if (block == HammerBlock.noOrder ||
-        block == HammerBlock.noWeapon ||
-        block == HammerBlock.maxLevel) {
-      final record = _s.lastRecord;
+    if (order != null && _s.isAtDecision) {
+      // 기획안의 납품 결정: "납품(보수 X)"과 "한 번 더(팁 +Y, 깨지면 위약금 Z)".
+      final canMore = block == null;
+      final tip = _s.payoutIfOneMore - _s.payoutNow;
+      final String moreSub;
+      if (block == HammerBlock.maxLevel) {
+        moreSub = '최고 단계예요';
+      } else if (block == HammerBlock.notEnoughGold) {
+        moreSub = '골드가 모자라요';
+      } else {
+        moreSub = '팁 +$tip · 깨지면 -${order.penalty}';
+      }
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _dimButton(
+            key: const ValueKey('deliver'),
+            label: '납품',
+            subLabel: '보수 ${_s.payoutNow}',
+            width: half,
+            enabled: !_locked && _pending == null,
+            color: Palette.success,
+            onPressed: _onDeliver,
+          ),
+          const SizedBox(width: 12),
+          PixelButton(
+            key: const ValueKey('one-more'),
+            label: '한 번 더',
+            subLabel: moreSub,
+            width: half,
+            height: 72,
+            fontSize: 22,
+            enabled: canMore && !_locked,
+            fireOnDown: true, // 망치와 똑같이 손가락이 닿는 순간으로 판정한다
+            onPressed: _onHammer,
+          ),
+        ],
+      );
+    }
+
+    if (order != null && block == HammerBlock.notEnoughGold) {
+      return _dimButton(
+        key: const ValueKey('give-up'),
+        label: '포기',
+        subLabel: '골드가 모자라요 · 위약금 ${_s.giveUpPenalty}',
+        width: width,
+        onPressed: _onGiveUp,
+      );
+    }
+
+    if (order != null) {
+      // 망치는 가운데 그대로 두고, 왼쪽에 작은 [포기]를 붙인다.
+      // 좁은 폰에서도 넘치지 않게, 양옆 [포기] 자리를 빼고 남는 폭까지만 망치를 키운다.
+      const small = 64.0;
+      final hammerWidth = min(width, screenWidth - 32 - 2 * (small + 12));
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _dimButton(
+            key: const ValueKey('give-up'),
+            label: '포기',
+            width: small,
+            fontSize: 16,
+            enabled: !_locked && _pending == null,
+            onPressed: _onGiveUp,
+          ),
+          const SizedBox(width: 12),
+          PixelButton(
+            label: '망치',
+            subLabel: '${_s.nextCost}골드',
+            width: hammerWidth,
+            height: 72,
+            fontSize: 26,
+            enabled: !_locked,
+            fireOnDown: true, // 손가락이 닿는 순간으로 판정한다
+            onPressed: _onHammer,
+          ),
+          // 오른쪽에도 같은 폭을 비워 망치가 화면 가운데에 오게 한다.
+          const SizedBox(width: small + 12),
+        ],
+      );
+    }
+
+    final record = _s.lastRecord;
+    final summary = record == null ? null : _recordSummary(record);
+
+    if (_s.isBroke) {
       return PixelButton(
-        key: const ValueKey('next-customer'),
-        label: '다음 손님',
-        subLabel: record == null ? null : _recordSummary(record),
+        key: const ValueKey('broke-result'),
+        label: '결과 보기',
+        subLabel: '골드가 바닥났어요',
         width: width,
         height: 72,
         fontSize: 22,
         enabled: !_locked,
-        color: Palette.nightLight,
-        pressedColor: Palette.nightMid,
-        shadowColor: Palette.night,
-        onPressed: _onNextCustomer,
+        onPressed: widget.onBroke,
       );
     }
 
-    if (block == HammerBlock.notEnoughGold) {
+    if (_s.isDayDone) {
       return PixelButton(
-        label: '처음부터',
-        subLabel: '골드가 모자라요 · ${_s.startGold}골드로 다시',
+        key: const ValueKey('close-day-main'),
+        label: '마감하기',
+        subLabel: '오늘 손님을 다 받았어요',
         width: width,
         height: 72,
         fontSize: 22,
-        color: Palette.nightLight,
-        pressedColor: Palette.nightMid,
-        shadowColor: Palette.night,
-        onPressed: _onRestart,
+        enabled: !_locked,
+        onPressed: widget.onCloseDay,
       );
     }
 
+    return _dimButton(
+      key: const ValueKey('next-customer'),
+      label: '다음 손님',
+      subLabel: summary,
+      width: width,
+      enabled: !_locked,
+      onPressed: _onNextCustomer,
+    );
+  }
+
+  /// 덜 눈에 띄는 어두운 버튼(거절, 포기, 다음 손님 등).
+  Widget _dimButton({
+    required Key key,
+    required String label,
+    required double width,
+    required VoidCallback onPressed,
+    String? subLabel,
+    bool enabled = true,
+    double fontSize = 22,
+    Color color = Palette.nightLight,
+  }) {
     return PixelButton(
-      label: '망치',
-      subLabel: '${_s.nextCost}골드',
+      key: key,
+      label: label,
+      subLabel: subLabel,
       width: width,
       height: 72,
-      fontSize: 26,
-      enabled: !_locked,
-      fireOnDown: true, // 손가락이 닿는 순간으로 판정한다
-      onPressed: _onHammer,
+      fontSize: fontSize,
+      enabled: enabled,
+      color: color,
+      pressedColor: Palette.nightMid,
+      shadowColor: Palette.night,
+      onPressed: onPressed,
     );
   }
 }
 
 /// 맨 위 줄: 일차, 골드, 평판 하트.
-/// 일차는 판 정보([RunState.dayLabel])에서 온다. 평판은 5단계(한 판 흐름)에서
-/// 실제로 움직인다. 지금은 하트 3개로 고정.
+/// 일차는 판 정보([RunState.dayLabel])에서 온다. 그 옆에 오늘 몇 번째 손님인지.
+/// 평판은 13단계에서 실제로 움직인다. 지금은 하트 3개로 고정.
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.dayLabel, required this.gold});
+  const _TopBar({
+    required this.dayLabel,
+    required this.gold,
+    required this.customers,
+  });
 
   final String dayLabel;
   final int gold;
+  final String customers;
 
   @override
   Widget build(BuildContext context) {
@@ -613,6 +776,12 @@ class _TopBar extends StatelessWidget {
     return Row(
       children: [
         Text(dayLabel, key: const ValueKey('day'), style: label),
+        const SizedBox(width: 8),
+        Text(
+          customers,
+          key: const ValueKey('customer-count'),
+          style: const TextStyle(fontSize: 13, color: Palette.textDim),
+        ),
         const Spacer(),
         // 골드: 코드로 그린 네모난 금화 + 숫자
         Container(
@@ -644,6 +813,7 @@ class _TopBar extends StatelessWidget {
 String _recordSummary(OrderRecord r) => switch (r.outcome) {
   OrderOutcome.delivered => '납품 +${r.goldChange}골드',
   OrderOutcome.destroyed => '위약금 ${r.goldChange}골드',
+  OrderOutcome.gaveUp => '포기 · 위약금 ${r.goldChange}골드',
   OrderOutcome.rejected => '거절',
 };
 
@@ -673,6 +843,9 @@ class _CustomerCard extends StatelessWidget {
     if (session.offer != null) {
       status = '새 손님';
       statusColor = Palette.forgeLight;
+    } else if (session.isAtDecision) {
+      status = '목표 달성!';
+      statusColor = Palette.success;
     } else if (session.order != null) {
       status = '주문 진행 중';
       statusColor = Palette.glowBlue;
@@ -682,6 +855,9 @@ class _CustomerCard extends StatelessWidget {
     } else if (record != null && record.outcome == OrderOutcome.destroyed) {
       status = '주문 실패';
       statusColor = Palette.destroy;
+    } else if (record != null && record.outcome == OrderOutcome.gaveUp) {
+      status = '포기함';
+      statusColor = Palette.down;
     } else {
       status = '';
       statusColor = Palette.textDim;
@@ -795,23 +971,33 @@ class _ResultLine extends StatelessWidget {
 
     final record = session.lastRecord;
     final justFinished =
-        session.order == null &&
-        session.offer == null &&
-        record != null &&
-        r != null;
+        session.order == null && session.offer == null && record != null;
     if (session.offer != null) {
       text = '주문을 받을까요?';
       color = Palette.textDim;
-    } else if (r == null) {
-      text = session.hasWeapon ? '망치를 눌러 강화해 보세요' : '';
-      color = Palette.textDim;
     } else if (justFinished && record.outcome == OrderOutcome.delivered) {
-      // 목표에 닿아 바로 납품했다.
-      text = '납품! +${r.toLevel} ${record.order.weaponName}, 보수 +${record.goldChange}골드';
+      final tip = record.level > record.order.target ? ' (팁 포함)' : '';
+      text =
+          '납품! +${record.level} ${record.order.weaponName}, 보수 +${record.goldChange}골드$tip';
       color = Palette.success;
     } else if (justFinished && record.outcome == OrderOutcome.destroyed) {
       text = '파괴! 위약금 ${-record.goldChange}골드를 물었어요';
       color = Palette.destroy;
+    } else if (justFinished && record.outcome == OrderOutcome.gaveUp) {
+      text = '무기를 돌려줬어요. 위약금 ${-record.goldChange}골드';
+      color = Palette.down;
+    } else if (session.isAtDecision) {
+      // 기획안: 목표에 닿은 순간이 게임에서 가장 많이 반복되는 결정.
+      final head = switch (r?.outcome) {
+        EnhanceOutcome.keep => '유지.',
+        EnhanceOutcome.down => '하락!',
+        _ => '목표 달성!',
+      };
+      text = '$head 납품할까요, 한 번 더 갈까요?';
+      color = Palette.glowGold;
+    } else if (r == null) {
+      text = session.hasWeapon ? '망치를 눌러 강화해 보세요' : '';
+      color = Palette.textDim;
     } else {
       switch (r.outcome) {
         case EnhanceOutcome.success:

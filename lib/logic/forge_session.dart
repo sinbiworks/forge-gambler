@@ -4,15 +4,18 @@
 // 테스트에서 "골드가 모자라면 못 두드린다" 같은 규칙을 바로 확인할 수 있다.
 // 화면은 이 객체에 "두드려 줘", "주문 받아 줘"라고 부탁하고, 바뀐 값을 그려 주기만 한다.
 //
-// 손님 한 명의 흐름(4단계):
-//   손님이 옴(제안) ─받기─▶ 주문 진행(망치질) ─목표 도달─▶ 납품(보수 받음)
-//         │                         └──────파괴──────▶ 실패(위약금 냄)
+// 손님 한 명의 흐름(4~5단계):
+//   손님이 옴(제안) ─받기─▶ 주문 진행(망치질) ─목표 도달─▶ 결정: [납품] 또는 [한 번 더]
+//         │                     │      │                       │         └─ 더 두드림(팁 노림)
+//         │                     │      └─파괴─▶ 실패(위약금)    └─▶ 보수 + 넘긴 단계만큼 팁
+//         │                     └─포기─▶ 무기 돌려줌(위약금 절반)
 //         └─거절─▶ 다음 손님
-// 끝난 주문은 [records]에 한 줄씩 쌓여서 하루 정산(5단계)에 쓰인다.
+// 끝난 주문은 [records]에 한 줄씩 쌓여서 하루 정산 화면에 쓰인다.
+// 하루에 손님 [customersPerDay]명을 받으면 그날 영업이 끝난다(마감).
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
-// - 목표에서 "납품할까, 한 번 더 갈까" 결정과 팁, 포기, 평판, 하루 손님 수: 5단계
-// - 부적: 9~10단계, 왕실 주문: 12단계
+// - 평판(하트), 하루 1번 공짜 거절, 폐업: 13단계
+// - 일차별 손님 수·난이도: 11단계, 부적: 9~10단계, 왕실 주문: 12단계
 
 import 'customer.dart';
 import 'enhance_engine.dart';
@@ -46,6 +49,9 @@ enum OrderOutcome {
   /// 강화하다 무기가 부서졌다(위약금 냄).
   destroyed('파괴'),
 
+  /// 강화 도중 무기를 돌려주었다(위약금 절반).
+  gaveUp('포기'),
+
   /// 손님 제안을 받지 않았다.
   rejected('거절');
 
@@ -62,6 +68,7 @@ class OrderRecord {
     required this.outcome,
     required this.level,
     required this.goldChange,
+    this.hammerCost = 0,
   });
 
   /// 며칠째 손님이었는지.
@@ -75,6 +82,12 @@ class OrderRecord {
 
   /// 이 손님 때문에 늘거나 준 골드(보수는 +, 위약금은 -). 망치질 비용은 빼고 센다.
   final int goldChange;
+
+  /// 이 주문을 두드리느라 쓴 망치질 비용의 합(골드).
+  final int hammerCost;
+
+  /// 이 손님 한 명으로 실제로 늘거나 준 골드(보수·위약금 - 망치질 비용).
+  int get net => goldChange - hammerCost;
 
   @override
   String toString() => '$day일 ${order.kind.label} ${outcome.label} $goldChange';
@@ -97,6 +110,10 @@ class ForgeSession {
   /// 시작 골드 기본값.
   static const int defaultStartGold = 100;
 
+  /// 하루에 받는 손님 수. 기획안: "하루는 손님 3명을 받는 2~3분짜리 루프".
+  /// 거절한 손님도 한 명으로 센다. 일차별로 바꾸는 것은 11단계(5일 판 구성).
+  static const int customersPerDay = 3;
+
   final EnhanceEngine engine;
   final int startGold;
 
@@ -117,6 +134,7 @@ class ForgeSession {
 
   Order? _offer;
   Order? _order;
+  int _orderSpent = 0; // 지금 주문에 쓴 망치질 비용
   final List<OrderRecord> _records = [];
 
   EnhanceTable get table => engine.table;
@@ -166,6 +184,55 @@ class ForgeSession {
   /// [day]일째에 끝난 손님 기록.
   List<OrderRecord> recordsOfDay(int day) =>
       _records.where((r) => r.day == day).toList();
+
+  /// 이번 판에서 납품한 주문 수.
+  int get deliveredCount =>
+      _records.where((r) => r.outcome == OrderOutcome.delivered).length;
+
+  /// 이번 판에서 납품한 무기 중 가장 높은 단계. 없으면 null.
+  int? get bestDeliveredLevel {
+    int? best;
+    for (final r in _records) {
+      if (r.outcome != OrderOutcome.delivered) continue;
+      if (best == null || r.level > best) best = r.level;
+    }
+    return best;
+  }
+
+  /// 오늘 만난 손님 수(끝난 손님 + 지금 카운터에 있는 손님). 화면의 "손님 2/3"에 쓴다.
+  int get customersSeenToday =>
+      recordsOfDay(_day).length + (_offer != null || _order != null ? 1 : 0);
+
+  /// 오늘 손님을 다 받았는지. 그러면 마감해서 하루 정산으로 간다.
+  bool get isDayDone =>
+      _day > 0 &&
+      _offer == null &&
+      _order == null &&
+      recordsOfDay(_day).length >= customersPerDay;
+
+  /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
+  /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
+  /// 이러면 판이 실패로 끝난다(기획안에 없어서 정한 규칙, 로드맵 5단계 메모).
+  bool get isBroke => _order == null && _gold < table.stepAt(0).cost;
+
+  /// 목표 단계에 닿아서 "납품할까, 한 번 더 갈까"를 골라야 하는 순간인지.
+  /// 이때 망치를 두드리면 '한 번 더'다. +10이면 더 갈 곳이 없어 납품만 된다.
+  bool get isAtDecision =>
+      _order != null && _hasWeapon && _level >= _order!.target;
+
+  /// 지금 단계에서 납품하면 받는 골드(보수 + 넘긴 단계만큼 팁). 주문이 없으면 0.
+  int get payoutNow => _order?.payoutAt(_level) ?? 0;
+
+  /// '한 번 더'에 성공하면 받게 되는 골드(한 단계 더 올라간 뒤 납품). 주문이 없으면 0.
+  int get payoutIfOneMore => _order?.payoutAt(_level + 1) ?? 0;
+
+  /// 포기하면 무는 위약금(기획안: 위약금 절반). 가진 골드까지만 낸다.
+  int get giveUpPenalty {
+    final order = _order;
+    if (order == null) return 0;
+    final half = order.penalty ~/ 2;
+    return half < _gold ? half : _gold;
+  }
 
   /// 이번 시도에서 타이밍 게이지 표시가 한 번 왕복하는 시간.
   ///
@@ -230,10 +297,12 @@ class ForgeSession {
   }
 
   /// 다음 손님을 부른다. 이미 손님이 있거나 주문 중이면 아무것도 하지 않는다.
+  /// 오늘 손님을 다 받았거나 골드가 바닥났어도 아무도 오지 않는다.
   ///
   /// 손님이 맡기려는 무기가 모루 위에 올라와서, 받기 전에도 확률을 볼 수 있다.
   void callNextCustomer() {
     if (_offer != null || _order != null || _day == 0) return;
+    if (recordsOfDay(_day).length >= customersPerDay || isBroke) return;
     final next = customers.next(_day);
     _offer = next;
     _level = next.startLevel;
@@ -250,9 +319,11 @@ class ForgeSession {
     _offer = null;
     _level = offer.startLevel;
     _hasWeapon = true;
+    _orderSpent = 0;
   }
 
-  /// 기다리는 손님을 돌려보낸다. 바로 다음 손님이 들어온다.
+  /// 기다리는 손님을 돌려보낸다. 오늘 손님이 남았으면 바로 다음 손님이 들어온다.
+  /// 지금은 거절에 벌칙이 없다(하루 1번 공짜, 두 번째부터 평판 -1은 13단계).
   void rejectOffer() {
     final offer = _offer;
     if (offer == null) return;
@@ -269,6 +340,21 @@ class ForgeSession {
     callNextCustomer();
   }
 
+  /// 목표에 닿은 무기를 손님에게 건넨다. 보수 + 넘긴 단계만큼 팁을 받는다.
+  /// 목표에 아직 못 닿았으면 아무것도 하지 않는다.
+  void deliver() {
+    if (!isAtDecision) return;
+    _finishOrder(OrderOutcome.delivered);
+  }
+
+  /// 강화 도중 손님에게 무기를 돌려준다(기획안: 위약금 절반).
+  /// 골드가 모자라 더 두드릴 수 없을 때 주문을 끝내는 길이기도 하다.
+  void giveUp() {
+    if (_order == null) return;
+    _hasWeapon = false;
+    _finishOrder(OrderOutcome.gaveUp);
+  }
+
   /// 주문을 끝내고 기록을 남긴다. 보수는 더하고, 위약금은 가진 만큼만 낸다(빚은 없다).
   void _finishOrder(OrderOutcome outcome) {
     final order = _order!;
@@ -278,6 +364,8 @@ class ForgeSession {
         change = order.payoutAt(_level);
       case OrderOutcome.destroyed:
         change = -(order.penalty < _gold ? order.penalty : _gold);
+      case OrderOutcome.gaveUp:
+        change = -giveUpPenalty;
       case OrderOutcome.rejected:
         change = 0;
     }
@@ -289,9 +377,11 @@ class ForgeSession {
         outcome: outcome,
         level: _level,
         goldChange: change,
+        hammerCost: _orderSpent,
       ),
     );
     _order = null;
+    _orderSpent = 0;
   }
 
   // ───────────────────────── 망치질 ─────────────────────────
@@ -317,14 +407,17 @@ class ForgeSession {
   /// 보통은 [judgeTiming] → [strike] 순서로 쓰고, 이 함수는 보정을 직접 넣을 때 쓴다.
   ///
   /// 기획안 순서 그대로: 먼저 시도 비용을 내고, 엔진이 결과를 정하면
-  /// 단계를 바꾼다. 파괴되면 무기가 사라지고 주문은 위약금과 함께 끝난다.
-  /// 목표 단계에 닿으면 바로 납품한다(4단계. 5단계에서 "한 번 더" 결정이 생긴다).
+  /// 단계를 바꾼다. 파괴되면 무기가 사라지고 주문은 위약금과 함께 끝난다
+  /// (목표를 넘겨 '한 번 더' 가다 깨져도 보수는 없고 위약금만 남는다).
+  /// 목표에 닿아도 바로 납품하지 않는다. [isAtDecision]이 켜지고, 플레이어가
+  /// [deliver]를 누르거나 한 번 더 두드린다.
   /// 두드릴 수 없는 상태면 아무것도 하지 않고 null을 돌려준다.
   AttemptResult? hammer({int bonus = 0}) {
     if (!canHammer) return null;
 
     final result = engine.attempt(_level, bonus: bonus);
     _gold -= result.cost;
+    _orderSpent += result.cost;
     _hammerCount++;
 
     if (result.isDestroyed) {
@@ -333,28 +426,9 @@ class ForgeSession {
     } else {
       _level = result.toLevel;
       if (_level > _bestLevel) _bestLevel = _level;
-      if (_level >= _order!.target) _finishOrder(OrderOutcome.delivered);
     }
 
     _lastResult = result;
     return result;
-  }
-
-  /// 골드가 바닥났을 때 처음부터 다시 시작한다(골드, 기록, 열기 게이지 모두 처음 상태).
-  /// 오늘 영업은 이어서 하고, 새 손님을 부른다.
-  void restart() {
-    _gold = startGold;
-    _level = 0;
-    _hasWeapon = false;
-    _hammerCount = 0;
-    _bestLevel = 0;
-    _lastResult = null;
-    _lastTiming = null;
-    _offer = null;
-    _order = null;
-    _records.clear();
-    engine.resetHeat();
-    timing.reset();
-    callNextCustomer();
   }
 }

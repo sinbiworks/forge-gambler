@@ -44,6 +44,14 @@ Future<void> waitForForge(WidgetTester tester) async {
   }
 }
 
+/// 오늘 남은 손님을 모두 거절해 하루 손님 3명을 채운다(거절도 한 명으로 센다).
+Future<void> rejectRest(WidgetTester tester) async {
+  for (var i = 0; i < 3 && find.text('거절').evaluate().isNotEmpty; i++) {
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+  }
+}
+
 /// 지금 맨 위에 보이는(가려지지 않은) 화면 종류를 찾는다.
 Finder onTop(Type type) => find.byType(type, skipOffstage: true);
 
@@ -99,21 +107,36 @@ void main() {
     await waitForForge(tester);
     expect(onTop(ForgeScreen), findsOneWidget);
 
-    // 1일째: 첫 손님 주문을 받아 망치를 한 번 두드려 골드를 쓴 뒤 마감한다.
+    // 1일째: 첫 손님 주문을 받아 망치를 한 번 두드려 골드를 쓴 뒤,
+    // 목표에 닿았으면 납품하고 아니면 포기해서 주문을 끝낸다.
     await tester.tap(find.text('받기'));
     await tester.pump();
     await tester.tap(find.text('망치'));
     await wait(tester);
-    final goldAfterHammer = textOf(tester, 'gold');
-    expect(goldAfterHammer, isNot('100'));
+    if (find.text('납품').evaluate().isNotEmpty) {
+      await tapText(tester, '납품');
+    } else {
+      await tapText(tester, '포기');
+      expect(find.text('포기할까요?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('give-up-confirm')));
+      await wait(tester);
+    }
+    final goldAfterOrder = textOf(tester, 'gold');
+    expect(goldAfterOrder, isNot('100'));
+    // 손님을 다 받기 전에는 마감이 잠겨 있다.
+    await tapText(tester, '마감');
+    expect(onTop(ForgeScreen), findsOneWidget);
+    await tapText(tester, '다음 손님');
 
     for (var day = 1; day <= 5; day++) {
       expect(textOf(tester, 'day'), '$day/5일');
+      await rejectRest(tester);
+      expect(textOf(tester, 'customer-count'), '손님 3/3');
       await tapText(tester, '마감');
       expect(onTop(DaySummaryScreen), findsOneWidget);
       expect(find.text('$day/5일 마감'), findsOneWidget);
       // 골드는 날을 넘겨도 이어진다.
-      expect(textOf(tester, 'summary-gold'), '가진 골드 $goldAfterHammer');
+      expect(textOf(tester, 'summary-gold'), '가진 골드 $goldAfterOrder');
 
       if (day == 2) {
         // 2일째는 부적 상점에 들렀다가 다음 날로 간다.
@@ -129,6 +152,7 @@ void main() {
     await tapText(tester, '결과 보기');
     expect(onTop(ResultScreen), findsOneWidget);
     expect(textOf(tester, 'result-title'), '성공!');
+    expect(textOf(tester, 'result-reason'), '5일 영업을 모두 마쳤어요');
 
     await tapText(tester, '홈으로');
     expect(onTop(HomeScreen), findsOneWidget);

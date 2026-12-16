@@ -123,34 +123,40 @@ void main() {
     expect(s.bestLevel, 5, reason: '최고 기록은 다음 손님이 와도 남는다');
   });
 
-  test('골드가 시도 비용보다 적으면 못 두드리고, 처음부터 하면 골드가 돌아온다', () {
+  test('골드가 시도 비용보다 적으면 못 두드리고, 포기하면 판을 더 이어갈 수 없다', () {
     final s = sessionWith([0], startGold: 3);
     s.hammer(); // 비용 2 → 1골드 남음, +1
     expect(s.gold, 1);
     expect(s.hammerBlock, HammerBlock.notEnoughGold);
     expect(s.hammer(), isNull);
+    expect(s.isBroke, isFalse, reason: '주문을 들고 있는 동안은 아직 파산이 아니다');
 
-    s.restart();
-    expect(s.gold, 3);
-    expect(s.hammerCount, 0);
-    expect(s.records, isEmpty);
-    expect(s.offer, isNotNull, reason: '처음부터 하면 새 손님이 온다');
-    s.acceptOffer();
-    expect(s.level, 0);
-    expect(s.canHammer, isTrue);
+    // 위약금 절반은 20이지만 가진 1골드까지만 낸다.
+    expect(s.giveUpPenalty, 1);
+    s.giveUp();
+    expect(s.gold, 0);
+    expect(s.lastRecord!.outcome, OrderOutcome.gaveUp);
+    expect(s.isBroke, isTrue);
+    s.callNextCustomer();
+    expect(s.offer, isNull, reason: '골드가 바닥나면 손님이 오지 않는다');
   });
 
-  test('+10 주문은 +10에 닿으면 납품되고 더 두드릴 수 없다', () {
+  test('+10 주문은 +10에 닿으면 더 두드릴 수 없고 납품만 할 수 있다', () {
     final s = sessionWith([0], startGold: 1000);
     for (var i = 0; i < 10; i++) {
       s.hammer();
     }
     expect(s.level, 10);
-    expect(s.lastRecord!.outcome, OrderOutcome.delivered);
-    expect(s.hammerBlock, HammerBlock.noOrder);
+    expect(s.isAtDecision, isTrue);
+    expect(s.hammerBlock, HammerBlock.maxLevel);
     expect(s.nextCost, 0);
     expect(s.nextOdds, isNull);
     expect(s.hammer(), isNull);
+
+    s.deliver();
+    expect(s.lastRecord!.outcome, OrderOutcome.delivered);
+    expect(s.lastRecord!.goldChange, 80);
+    expect(s.hammerBlock, HammerBlock.noOrder);
   });
 
   test('성공 못 한 시도가 3번 이어지면 확률 막대에 열기 보너스가 미리 보인다', () {
@@ -222,17 +228,6 @@ void main() {
       expect(s.canHammer, isFalse);
       expect(s.judgeTiming(center), isNull);
       expect(s.timing.perfectStreak, 0);
-    });
-
-    test('처음부터 다시 하면 퍼펙트 연속 기록도 지워진다', () {
-      // 목표 +4 주문이라 게이지는 1.2초 왕복, 가운데는 0.3초.
-      final s = sessionWith([0], startGold: 1000, orders: [orderTo(4)]);
-      s.strike(s.judgeTiming(center)!);
-      s.strike(s.judgeTiming(center)!);
-      expect(s.timing.perfectStreak, 2);
-      s.restart();
-      expect(s.timing.perfectStreak, 0);
-      expect(s.lastTiming, isNull);
     });
   });
 }

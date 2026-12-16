@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../logic/forge_session.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
 import '../palette.dart';
@@ -8,10 +9,11 @@ import 'result_screen.dart';
 
 /// 5. 하루 정산 화면. 영업 화면에서 '마감'을 누르면 온다.
 ///
-/// 오늘 번 골드를 보여 주고, 다음으로 갈 곳을 고른다.
+/// 오늘 받은 손님을 한 줄씩(납품·파괴·포기·거절과 골드 변화), 망치질 비용,
+/// 오늘 손익과 가진 골드를 보여 주고, 다음으로 갈 곳을 고른다.
 /// - 마지막 날이 아니면: 부적 상점 또는 바로 다음 날 영업
-/// - 마지막 날이면: 결과 화면
-/// 손님별 정산, 평판 변화는 5단계(한 판 흐름)와 11단계(5일 판)에서 채운다.
+/// - 마지막 날이면: 결과 화면(성공)
+/// 평판 변화는 13단계에서 더한다.
 class DaySummaryScreen extends StatelessWidget {
   const DaySummaryScreen({super.key, required this.run});
 
@@ -33,6 +35,9 @@ class DaySummaryScreen extends StatelessWidget {
           style: const TextStyle(fontSize: 16, color: Palette.textDim),
         ),
         const SizedBox(height: 12),
+        if (run.session != null)
+          _DayRecords(session: run.session!, day: run.day),
+        const SizedBox(height: 12),
         Text(
           '가진 골드 ${run.gold}',
           key: const ValueKey('summary-gold'),
@@ -43,7 +48,6 @@ class DaySummaryScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const ComingSoonBox(note: '손님별 정산과 평판 변화는\n5단계와 11단계에서 채워요'),
         if (run.isLastDay)
           MenuButton(
             label: '결과 보기',
@@ -51,7 +55,11 @@ class DaySummaryScreen extends StatelessWidget {
             onPressed: () => Navigator.pushReplacementNamed(
               context,
               Routes.result,
-              arguments: ResultArgs(success: true, run: run),
+              arguments: ResultArgs(
+                success: true,
+                run: run,
+                reason: '${run.mode.days}일 영업을 모두 마쳤어요',
+              ),
             ),
           )
         else ...[
@@ -75,11 +83,111 @@ class DaySummaryScreen extends StatelessWidget {
               onPressed: () => Navigator.pushReplacementNamed(
                 context,
                 Routes.result,
-                arguments: ResultArgs(success: true, run: run),
+                arguments: ResultArgs(
+                  success: true,
+                  run: run,
+                  reason: '${run.day}일 동안 영업했어요',
+                ),
               ),
             ),
         ],
       ],
     );
   }
+}
+
+/// 오늘 손님 기록 표: 손님마다 한 줄, 그 아래 망치질 비용과 오늘 손익.
+class _DayRecords extends StatelessWidget {
+  const _DayRecords({required this.session, required this.day});
+
+  final ForgeSession session;
+  final int day;
+
+  @override
+  Widget build(BuildContext context) {
+    final records = session.recordsOfDay(day);
+    // 보수·위약금 합과 망치질 비용 합을 따로 보여 줘서 "어디서 벌고 어디서 썼는지" 보이게 한다.
+    final spent = records.fold<int>(0, (sum, r) => sum + r.hammerCost);
+    final net = records.fold<int>(0, (sum, r) => sum + r.net);
+    const style = TextStyle(fontSize: 14, color: Palette.text);
+
+    return Container(
+      key: const ValueKey('day-records'),
+      width: 300,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Palette.night,
+        border: Border.all(color: Palette.stoneLight, width: 2),
+      ),
+      child: Column(
+        children: [
+          if (records.isEmpty) const Text('오늘은 손님이 없었어요', style: style),
+          for (final r in records)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${r.order.kind.label} ${_what(r)}',
+                      style: style,
+                    ),
+                  ),
+                  Text(
+                    _signed(r.goldChange),
+                    style: style.copyWith(color: _colorOf(r)),
+                  ),
+                ],
+              ),
+            ),
+          const Divider(color: Palette.stoneLight),
+          _line('망치질 비용', _signed(-spent), Palette.textDim),
+          _line(
+            '오늘 손익',
+            _signed(net),
+            net >= 0 ? Palette.success : Palette.destroy,
+            key: const ValueKey('day-net'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Widget _line(String label, String value, Color color, {Key? key}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14, color: Palette.textDim),
+            ),
+          ),
+          Text(
+            value,
+            key: key,
+            style: TextStyle(fontSize: 14, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 무슨 일이 있었는지 짧게. 예) "+6 납품", "+5에서 파괴", "포기", "거절".
+  static String _what(OrderRecord r) => switch (r.outcome) {
+    OrderOutcome.delivered => '+${r.level} 납품',
+    OrderOutcome.destroyed => '+${r.level}에서 파괴',
+    OrderOutcome.gaveUp => '포기',
+    OrderOutcome.rejected => '거절',
+  };
+
+  static Color _colorOf(OrderRecord r) => switch (r.outcome) {
+    OrderOutcome.delivered => Palette.success,
+    OrderOutcome.destroyed => Palette.destroy,
+    OrderOutcome.gaveUp => Palette.down,
+    OrderOutcome.rejected => Palette.textDim,
+  };
+
+  static String _signed(int v) => v > 0 ? '+$v' : '$v';
 }

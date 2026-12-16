@@ -5,21 +5,24 @@ import '../../nav/routes.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
-/// 결과 화면에 넘겨줄 값: 성공했는지와 끝난 판.
+/// 결과 화면에 넘겨줄 값: 성공했는지, 끝난 판, 왜 끝났는지.
 class ResultArgs {
-  const ResultArgs({required this.success, this.run});
+  const ResultArgs({required this.success, this.run, this.reason});
 
   /// 판 정보 없이 결과 화면이 열렸을 때 쓰는 빈 값.
-  const ResultArgs.empty() : success = true, run = null;
+  const ResultArgs.empty() : success = true, run = null, reason = null;
 
   final bool success;
   final RunState? run;
+
+  /// 판이 끝난 까닭 한 줄. 예) "5일 영업을 모두 마쳤어요", "골드가 바닥나…".
+  final String? reason;
 }
 
 /// 11. 결과 화면. 한 판이 끝나면 성공·실패를 보여 주고, '홈으로'를 누르면 홈으로 간다.
 ///
-/// 지금은 마지막 날까지 영업하면 성공이다.
-/// 진짜 성공·실패 조건(평판, 왕실 주문)은 5·11·12단계에서 정한다.
+/// 지금은 마지막 날까지 영업하면 성공, 골드가 바닥나면 실패다.
+/// 평판 0 폐업(13단계)과 왕실 주문 성공 조건(12단계)은 뒤에서 더한다.
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.args});
 
@@ -44,9 +47,18 @@ class ResultScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        if (args.reason != null)
+          Text(
+            args.reason!,
+            key: const ValueKey('result-reason'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, color: Palette.textDim),
+          ),
+        const SizedBox(height: 12),
         if (run != null)
           Text(
-            '${run.mode.label} · ${run.day}일 영업\n남은 골드 ${run.gold}',
+            _stats(run),
+            key: const ValueKey('result-stats'),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 18,
@@ -62,5 +74,18 @@ class ResultScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// 판 기록 몇 줄: 모드와 일수, 납품 수, 가장 높게 납품한 단계, 남은 골드.
+  static String _stats(RunState run) {
+    final session = run.session;
+    final lines = ['${run.mode.label} · ${run.day}일 영업'];
+    if (session != null) {
+      lines.add('납품 ${session.deliveredCount}건');
+      final best = session.bestDeliveredLevel;
+      if (best != null) lines.add('최고 납품 +$best');
+    }
+    lines.add('남은 골드 ${run.gold}');
+    return lines.join('\n');
   }
 }

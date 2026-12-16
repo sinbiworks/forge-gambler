@@ -122,12 +122,21 @@ class _PixelButtonState extends State<PixelButton> {
                         ),
                         if (widget.subLabel != null) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            widget.subLabel!,
-                            style: TextStyle(
-                              fontFamily: 'Galmuri11',
-                              fontSize: 13,
-                              color: textColor,
+                          // 작은 글씨는 한 줄로만 쓴다. 버튼이 좁으면(두 버튼을 나란히
+                          // 둘 때) 줄을 바꾸지 않고 글씨를 조금 줄여 버튼 안에 맞춘다.
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                widget.subLabel!,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'Galmuri11',
+                                  fontSize: 13,
+                                  color: textColor,
+                                ),
+                              ),
                             ),
                           ),
                         ],

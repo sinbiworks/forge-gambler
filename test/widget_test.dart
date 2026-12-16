@@ -30,7 +30,11 @@ class FixedRandom implements Random {
 
 /// 굴림 값과 손님을 정해 둔 영업 상태. 손님은 모험가 한 명이고, +0 철검을 맡기며
 /// 목표 +[target]을 원한다(기본 +10이라 끝까지 두드려 볼 수 있다).
-ForgeSession sessionWith(List<int> rolls, {int target = 10}) => ForgeSession(
+ForgeSession sessionWith(
+  List<int> rolls, {
+  int target = 10,
+  int gold = 100,
+}) => ForgeSession(
   EnhanceEngine(
     EnhanceTable.fromJson(
       jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
@@ -38,6 +42,7 @@ ForgeSession sessionWith(List<int> rolls, {int target = 10}) => ForgeSession(
     ),
     random: FixedRandom(rolls),
   ),
+  startGold: gold,
   customers: ScriptedCustomers([
     Order(
       kind: CustomerKind.adventurer,
@@ -229,7 +234,16 @@ void main() {
     expect(textOf(tester, 'order-terms'), '보수 80 · 위약금 40 · 팁 24/단계');
 
     await hammerAndWait(tester); // +1, 비용 2
-    await hammerAndWait(tester); // +2 납품, 비용 2, 보수 80
+    await hammerAndWait(tester); // +2 목표 도달, 비용 2
+    // 바로 납품하지 않고 "납품"과 "한 번 더"를 고르게 한다.
+    expect(textOf(tester, 'result'), '목표 달성! 납품할까요, 한 번 더 갈까요?');
+    expect(find.text('목표 달성!'), findsOneWidget);
+    expect(find.text('보수 80'), findsOneWidget);
+    expect(find.text('팁 +24 · 깨지면 -40'), findsOneWidget);
+    expect(find.text('망치'), findsNothing);
+
+    await tester.tap(find.text('납품'));
+    await tester.pump();
     expect(textOf(tester, 'gold'), '176');
     expect(textOf(tester, 'result'), '납품! +2 철검, 보수 +80골드');
     expect(find.text('납품 완료'), findsOneWidget);
@@ -245,5 +259,63 @@ void main() {
     expect(find.text('새 손님'), findsOneWidget);
     expect(find.text('받기'), findsOneWidget);
     expect(textOf(tester, 'gold'), '100');
+  });
+
+  testWidgets('한 번 더 성공하고 납품하면 팁까지 받는다', (tester) async {
+    await pumpForge(tester, sessionWith([0], target: 2));
+    await hammerAndWait(tester); // +1, 비용 2
+    await hammerAndWait(tester); // +2, 비용 2
+    await tester.tap(find.text('한 번 더')); // 망치처럼 누르는 순간 판정
+    await tester.pump(const Duration(milliseconds: 400)); // +3, 비용 3
+    expect(textOf(tester, 'level'), '+3');
+    expect(find.text('보수 104'), findsOneWidget);
+    await tester.tap(find.text('납품'));
+    await tester.pump();
+    expect(textOf(tester, 'gold'), '${100 - 2 - 2 - 3 + 104}');
+    expect(textOf(tester, 'result'), '납품! +3 철검, 보수 +104골드 (팁 포함)');
+  });
+
+  testWidgets('포기를 누르면 한 번 묻고, 무기를 돌려주며 위약금 절반을 낸다', (tester) async {
+    await pumpForge(tester, sessionWith([0]));
+    await hammerAndWait(tester); // +1, 비용 2
+    await tester.tap(find.text('포기'));
+    await tester.pump();
+    expect(find.text('포기할까요?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('give-up-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(textOf(tester, 'gold'), '78');
+    expect(textOf(tester, 'result'), '무기를 돌려줬어요. 위약금 20골드');
+    expect(find.text('포기함'), findsOneWidget);
+    expect(find.text('다음 손님'), findsOneWidget);
+  });
+
+  testWidgets('오늘 손님 3명을 받으면 마감하기 버튼이 나온다', (tester) async {
+    await pumpForge(tester, sessionWith([0]), accept: false);
+    expect(textOf(tester, 'customer-count'), '손님 1/3');
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('거절'));
+      await tester.pump();
+    }
+    expect(textOf(tester, 'customer-count'), '손님 3/3');
+    expect(find.byKey(const ValueKey('reject')), findsNothing);
+    expect(find.text('마감하기'), findsOneWidget);
+    expect(find.text('오늘 손님을 다 받았어요'), findsOneWidget);
+  });
+
+  testWidgets('골드가 바닥나면 포기 뒤 결과 보기만 남는다', (tester) async {
+    await pumpForge(tester, sessionWith([0], gold: 3));
+    await hammerAndWait(tester); // +1, 비용 2 → 1골드
+    // 다음 시도 비용(2)이 없으니 망치 대신 포기 버튼이 크게 나온다.
+    expect(find.text('망치'), findsNothing);
+    expect(find.text('골드가 모자라요 · 위약금 1'), findsOneWidget);
+    await tester.tap(find.text('포기'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('give-up-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(textOf(tester, 'gold'), '0');
+    expect(find.text('결과 보기'), findsOneWidget);
+    expect(find.text('다음 손님'), findsNothing);
   });
 }
