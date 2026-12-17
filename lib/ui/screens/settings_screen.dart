@@ -1,18 +1,106 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../audio/sound_board.dart';
+import '../../settings/app_settings.dart';
+import '../palette.dart';
 import 'game_page.dart';
 
-/// 10. 설정 화면. 지금은 제목과 '홈' 버튼만 있는 자리 화면이다.
+/// 10. 설정 화면. 효과음과 진동을 켜고 끈다.
+///
+/// 값은 [AppSettings]에 있고, 지금은 앱을 끄면 처음 값(켜짐)으로 돌아간다.
+/// 기기에 저장하는 것은 14단계(자동 저장)에서 붙인다.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const GamePage(
+    final settings = AppSettings.instance;
+    return GamePage(
       title: '설정',
       children: [
-        ComingSoonBox(note: '소리, 진동, 입력 지연 보정, 자동 망치 켜기는\n여기서 바꾸게 할 거예요'),
+        // 설정이 바뀌면 이 부분만 다시 그린다.
+        ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) => Column(
+            children: [
+              _ToggleRow(
+                key: const ValueKey('setting-sound'),
+                label: '효과음',
+                value: settings.soundOn,
+                onChanged: (v) {
+                  settings.soundOn = v;
+                  // 켰을 때 바로 들려줘서 소리가 나는지 알 수 있게 한다.
+                  if (v) SoundBoard.instance.play(Sfx.hammer);
+                },
+              ),
+              const SizedBox(height: 12),
+              _ToggleRow(
+                key: const ValueKey('setting-vibration'),
+                label: '진동',
+                value: settings.vibrationOn,
+                onChanged: (v) {
+                  settings.vibrationOn = v;
+                  if (v) Buzz.medium.play();
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const ComingSoonBox(note: '입력 지연 보정과 자동 망치 켜기도\n여기서 바꾸게 할 거예요'),
       ],
+    );
+  }
+}
+
+/// 이름과 켜짐/꺼짐 스위치가 있는 한 줄. 줄 어디를 눌러도 바뀐다.
+class _ToggleRow extends StatelessWidget {
+  const _ToggleRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onChanged(!value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: Palette.night,
+          border: Border.all(color: Palette.stoneDark, width: 3),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 18, color: Palette.text),
+              ),
+            ),
+            Text(
+              value ? '켜짐' : '꺼짐',
+              style: TextStyle(
+                fontSize: 14,
+                color: value ? Palette.forgeLight : Palette.textDim,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              value: value,
+              onChanged: onChanged,
+              activeThumbColor: Palette.forgeLight,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

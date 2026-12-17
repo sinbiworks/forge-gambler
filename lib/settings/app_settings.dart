@@ -1,0 +1,61 @@
+// 앱 설정: 효과음과 진동을 켜고 끄기.
+//
+// 지금은 앱을 끄면 처음 값(둘 다 켜짐)으로 돌아간다. 자동 저장(14단계)에서 기기에
+// 저장하도록 붙인다. 설정 화면이 값을 바꾸면 듣고 있는 화면이 다시 그려진다.
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+class AppSettings extends ChangeNotifier {
+  AppSettings._();
+
+  /// 앱 전체가 함께 쓰는 설정 하나.
+  static final AppSettings instance = AppSettings._();
+
+  bool _soundOn = true;
+  bool _vibrationOn = true;
+
+  /// 효과음을 낼지.
+  bool get soundOn => _soundOn;
+  set soundOn(bool value) {
+    if (value == _soundOn) return;
+    _soundOn = value;
+    notifyListeners();
+  }
+
+  /// 망치질·결과에 진동을 줄지.
+  bool get vibrationOn => _vibrationOn;
+  set vibrationOn(bool value) {
+    if (value == _vibrationOn) return;
+    _vibrationOn = value;
+    notifyListeners();
+  }
+
+  /// 테스트에서 처음 값으로 되돌릴 때 쓴다.
+  @visibleForTesting
+  void reset() {
+    _soundOn = true;
+    _vibrationOn = true;
+    notifyListeners();
+  }
+}
+
+/// 진동 세기. 설정에서 진동을 끄면 아무것도 하지 않는다.
+enum Buzz {
+  light,
+  medium,
+  heavy;
+
+  /// 이 세기로 한 번 진동한다.
+  void play() {
+    if (!AppSettings.instance.vibrationOn) return;
+    switch (this) {
+      case Buzz.light:
+        HapticFeedback.lightImpact();
+      case Buzz.medium:
+        HapticFeedback.mediumImpact();
+      case Buzz.heavy:
+        HapticFeedback.heavyImpact();
+    }
+  }
+}

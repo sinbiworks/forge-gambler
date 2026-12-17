@@ -1,10 +1,10 @@
 import 'package:flame/game.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../game/title_backdrop_game.dart';
 import '../nav/routes.dart';
+import '../settings/app_settings.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
 
@@ -27,7 +27,7 @@ class _TitleScreenState extends State<TitleScreen> {
 
   void _onStartPressed() {
     // 짧은 진동으로 눌렀다는 손맛을 준다(진동을 지원하지 않는 기기는 무시됨).
-    HapticFeedback.lightImpact();
+    Buzz.light.play();
 
     // 홈 화면으로 넘어간다. 홈에서 뒤로 가기를 누르면 타이틀로 돌아온다.
     Navigator.pushNamed(context, Routes.home);
@@ -101,7 +101,6 @@ class _GameTitle extends StatelessWidget {
             kGameTitle,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Galmuri11',
               fontWeight: FontWeight.w700,
               fontSize: 52,
               height: 1.1,
@@ -119,7 +118,6 @@ class _GameTitle extends StatelessWidget {
           '여기서 멈출까, 한 번 더 갈까?',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'Galmuri11',
             fontSize: 16,
             color: Palette.text,
             shadows: _pixelOutline(Palette.nightDeep, 2),

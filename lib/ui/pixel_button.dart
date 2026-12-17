@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../audio/sound_board.dart';
 import 'palette.dart';
 
 /// 둥근 모서리 없이 각진 픽셀아트 스타일 버튼.
@@ -9,6 +10,8 @@ import 'palette.dart';
 /// [subLabel]을 주면 큰 글자 아래에 작은 글자 한 줄이 붙는다(예: 시도 비용).
 /// [fireOnDown]이 true면 손가락을 뗄 때가 아니라 닿는 순간 [onPressed]를 부른다.
 /// 망치처럼 "누른 순간"의 타이밍이 중요한 버튼에 쓴다.
+/// 보통 버튼은 손가락을 뗄 때 '틱' 소리를 낸다. 망치처럼 따로 소리를 내는
+/// 버튼([fireOnDown])이나 [clickSound]를 끈 버튼은 내지 않는다.
 class PixelButton extends StatefulWidget {
   const PixelButton({
     super.key,
@@ -23,6 +26,7 @@ class PixelButton extends StatefulWidget {
     this.pressedColor = Palette.ember,
     this.shadowColor = Palette.emberDark,
     this.fireOnDown = false,
+    this.clickSound = true,
   });
 
   final String label;
@@ -36,6 +40,7 @@ class PixelButton extends StatefulWidget {
   final Color pressedColor;
   final Color shadowColor;
   final bool fireOnDown;
+  final bool clickSound;
 
   @override
   State<PixelButton> createState() => _PixelButtonState();
@@ -78,7 +83,10 @@ class _PixelButtonState extends State<PixelButton> {
           onTapCancel: () => _setPressed(false),
           onTapUp: (_) {
             _setPressed(false);
-            if (enabled && !widget.fireOnDown) widget.onPressed();
+            if (enabled && !widget.fireOnDown) {
+              if (widget.clickSound) SoundBoard.instance.play(Sfx.tap);
+              widget.onPressed();
+            }
           },
           child: SizedBox(
             width: widget.width,
@@ -111,7 +119,6 @@ class _PixelButtonState extends State<PixelButton> {
                         Text(
                           widget.label,
                           style: TextStyle(
-                            fontFamily: 'Galmuri11',
                             fontWeight: FontWeight.w700,
                             fontSize: widget.fontSize,
                             color: textColor,
@@ -132,7 +139,6 @@ class _PixelButtonState extends State<PixelButton> {
                                 widget.subLabel!,
                                 maxLines: 1,
                                 style: TextStyle(
-                                  fontFamily: 'Galmuri11',
                                   fontSize: 13,
                                   color: textColor,
                                 ),

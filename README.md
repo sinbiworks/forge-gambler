@@ -28,7 +28,11 @@ Flutter와 Flame(2D 게임 엔진)으로 만들고, 안드로이드 세로 화�
 ```
 lib/
   main.dart                      앱 시작점 (세로 고정 후 앱 실행)
-  app.dart                       테마(색, 글꼴)와 화면 이동 규칙 연결
+  app.dart                       테마(색, 기기 기본 글꼴)와 화면 이동 규칙 연결
+  audio/
+    sound_board.dart             효과음 재생 (설정에서 끌 수 있음)
+  settings/
+    app_settings.dart            효과음·진동 켜기/끄기
   nav/
     routes.dart                  모든 화면 이름, 화면 만들기, 어디서든 홈으로 가기
   ui/
@@ -37,14 +41,17 @@ lib/
     title_screen.dart            타이틀 화면 (제목, 시작 버튼)
     forge_screen.dart            영업 화면 (골드, 손님 카드, 무기, 확률 막대, 열기 게이지, 망치 버튼)
     customer_portrait.dart       손님 얼굴 픽셀 그림
-    anvil_painter.dart           모루와 검을 코드로 그리는 그림 (단계별 빛)
+    anvil_painter.dart           모루와 무기를 코드로 그리는 그림 (단계별 빛)
+    weapon_sprites.dart          무기 5종 픽셀 지도와 등급별 색 (녹슨 쇠 → 전설)
     pixel_button.dart            각진 픽셀아트 버튼
     timing_gauge.dart            망치질 타이밍 게이지 (판정 구역과 움직이는 표시)
   data/
     table_loader.dart            앱에 든 확률표 파일 읽기
   game/
     title_backdrop_game.dart     타이틀 배경 애니메이션 (Flame)
-assets/fonts/                    한글 픽셀 폰트 '갈무리' (OFL 라이선스)
+assets/sfx/                      효과음 WAV (tool/make_sfx.py로 코드 합성)
+tool/make_sfx.py                 효과음 만들기:  python3 tool/make_sfx.py
+tool/make_icons.py               앱 아이콘 만들기: python3 tool/make_icons.py
 android/                         안드로이드 앱 설정
 test/                            위젯 테스트
 ```
@@ -57,6 +64,7 @@ lib/logic/
   enhance_table.dart             강화 확률표 읽기와 성공 확률 보정 규칙
   enhance_engine.dart            망치 한 번의 결과(성공·유지·하락·파괴), 열기 게이지, 시드
   customer.dart                  손님 3종(목표·보수·위약금·팁)과 주문, 일차별 손님 뽑기
+  weapon.dart                    무기 5종(검·망치·철퇴·도끼·방패)과 단계별 등급·이름
   forge_session.dart             영업 화면 상태(골드, 손님 주문, 단계, 두드릴 수 없는 이유)
   run_state.dart                 한 판의 상태(모드, 며칠째), 화면을 넘겨도 골드가 이어지게
   hammer_timing.dart             망치질 타이밍 판정(퍼펙트·좋음·보통·빗나감), 게이지 속도, 연속 보너스

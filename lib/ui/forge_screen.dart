@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../audio/sound_board.dart';
 import '../data/table_loader.dart';
 import '../logic/enhance_engine.dart';
 import '../logic/enhance_table.dart';
@@ -13,6 +13,7 @@ import '../logic/hammer_timing.dart';
 import '../logic/run_state.dart';
 import '../logic/weapon.dart';
 import '../nav/routes.dart';
+import '../settings/app_settings.dart';
 import 'anvil_painter.dart';
 import 'customer_portrait.dart';
 import 'palette.dart';
@@ -265,9 +266,15 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     _marker.value = timing.position;
 
     // 판정마다 손맛을 다르게: 퍼펙트는 강한 진동과 히트스톱, 좋음은 약한 진동.
+    // 소리도 판정마다 다르다: 퍼펙트는 맑은 쨍 + 반짝, 빗나감은 둔탁한 퍽.
+    SoundBoard.instance.play(switch (timing.grade) {
+      TimingGrade.perfect => Sfx.hammerPerfect,
+      TimingGrade.miss => Sfx.hammerMiss,
+      _ => Sfx.hammer,
+    });
     switch (timing.grade) {
       case TimingGrade.perfect:
-        HapticFeedback.heavyImpact();
+        Buzz.heavy.play();
         _hitStop = true;
         _hitStopTimer?.cancel();
         _hitStopTimer = Timer(hitStopTime, () {
@@ -276,7 +283,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
           _tap.forward(from: 0);
         });
       case TimingGrade.good:
-        HapticFeedback.lightImpact();
+        Buzz.light.play();
         _tap.forward(from: 0);
       case TimingGrade.normal:
       case TimingGrade.miss:
@@ -301,16 +308,19 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       return;
     }
 
-    // 결과마다 손에 오는 진동을 다르게 준다.
+    // 결과마다 손에 오는 진동과 소리를 다르게 준다(유지는 망치 소리만).
     switch (result.outcome) {
       case EnhanceOutcome.success:
-        HapticFeedback.mediumImpact();
+        Buzz.medium.play();
+        SoundBoard.instance.play(Sfx.success);
       case EnhanceOutcome.keep:
-        HapticFeedback.lightImpact();
+        Buzz.light.play();
       case EnhanceOutcome.down:
-        HapticFeedback.lightImpact();
+        Buzz.light.play();
+        SoundBoard.instance.play(Sfx.down);
       case EnhanceOutcome.destroy:
-        HapticFeedback.heavyImpact();
+        Buzz.heavy.play();
+        SoundBoard.instance.play(Sfx.destroy);
         _lockFor(const Duration(milliseconds: 1200));
     }
 
@@ -351,7 +361,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   /// 목표에 닿은 무기를 손님에게 건넨다(보수 + 팁).
   void _onDeliver() {
     if (_pending != null || _locked) return;
-    HapticFeedback.mediumImpact();
+    Buzz.medium.play();
+    SoundBoard.instance.play(Sfx.coin);
     setState(_s.deliver);
     _syncGauge();
   }
@@ -395,7 +406,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
           backgroundColor: Palette.night,
           content: Text(
             '빈 부적 칸이에요. 부적은 하루 영업이 끝나면 상점에서 살 수 있어요(준비 중).',
-            style: TextStyle(fontFamily: 'Galmuri11', color: Palette.text),
+            style: TextStyle(color: Palette.text),
           ),
         ),
       );

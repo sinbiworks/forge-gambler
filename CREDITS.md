@@ -19,19 +19,22 @@
 | 타이밍 게이지 (판정 구역, 움직이는 표시), 망치질 흔들림·번쩍임 | `lib/ui/timing_gauge.dart`, `lib/ui/forge_screen.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 무기 5종과 등급별 모습 (검·망치·철퇴·도끼·방패, 녹슨 쇠·문양 강철·보석 장식·전설) | `lib/ui/weapon_sprites.dart`, `lib/ui/anvil_painter.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 손님 얼굴 (동네 주민, 모험가, 기사) | `lib/ui/customer_portrait.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
-| 타이틀 화면 스크린샷 | `docs/title_screen.png` | 이 앱의 테스트 렌더 화면 | 이 레포의 결과물 | 맞음 (안에 갈무리 폰트 글자가 보임) |
-| 갈무리(Galmuri) 2.40.3 한글 픽셀 폰트 | `assets/fonts/Galmuri11.ttf`, `assets/fonts/Galmuri11-Bold.ttf` | Lee Minseo (quiple), https://github.com/quiple/galmuri | SIL Open Font License 1.1 (`assets/fonts/Galmuri-OFL.txt`) | **안 맞음: 교체 필요** (OFL은 라이선스 문서를 함께 넣어야 함) |
-| 안드로이드 앱 아이콘 | `android/app/src/main/res/mipmap-*/ic_launcher.png` | Flutter 프로젝트 기본 아이콘 (Flutter 로고) | Flutter 템플릿 기본값, 로고는 Google 상표 | **안 맞음: 교체 필요** |
-| 웹 아이콘 | `web/favicon.png`, `web/icons/*.png` | Flutter 프로젝트 기본 아이콘 | 위와 같음 | **안 맞음: 교체 필요** (웹은 개발용이라 우선순위 낮음) |
-| 윈도우 아이콘 | `windows/runner/resources/app_icon.ico` | Flutter 프로젝트 기본 아이콘 | 위와 같음 | **안 맞음: 교체 필요** (윈도우는 개발용이라 우선순위 낮음) |
+| 타이틀 화면 스크린샷 | `docs/title_screen.png` | 이 앱의 테스트 렌더 화면 | 이 레포의 결과물 | 맞음 (예전 갈무리 폰트 글자가 보임, 앱에는 더 이상 실리지 않음) |
+| 효과음 8개 (망치 쨍, 퍼펙트, 빗나감, 성공, 하락, 파괴, 납품 동전, 버튼 틱) | `assets/sfx/*.wav` | `tool/make_sfx.py`로 사인파·잡음을 코드로 합성 | 이 레포의 코드 | 맞음 |
+| 안드로이드 앱 아이콘 (모루 위 검과 불티) | `android/app/src/main/res/mipmap-*/ic_launcher.png` | `tool/make_icons.py`로 24×24 픽셀 지도를 코드로 그림 | 이 레포의 코드 | 맞음 |
+| 웹·윈도우 아이콘 | `web/favicon.png`, `web/icons/*.png`, `windows/runner/resources/app_icon.ico` | `tool/make_icons.py` (위와 같은 그림) | 이 레포의 코드 | 맞음 |
+| 글꼴 | (앱에 넣지 않음) | 기기 기본 글꼴(안드로이드 한글 글꼴)을 그대로 씀 | 앱에 싣는 파일 없음 | 맞음 |
 
-## 교체 계획
+## 앱에 싣지 않는 파일
 
-규칙에 안 맞는 에셋은 [로드맵](docs/ROADMAP.md) 6단계(저작권 없는 이미지·효과음 적용)에서 바꿉니다.
+- 갈무리(Galmuri) 2.40.3 폰트 `assets/fonts/Galmuri11.ttf`, `Galmuri11-Bold.ttf`, `Galmuri-OFL.txt`
+  (Lee Minseo, https://github.com/quiple/galmuri, SIL Open Font License 1.1).
+  7단계에서 `pubspec.yaml`에서 빼서 앱(APK)에는 더 이상 들어가지 않습니다. 레포에서 파일을 지울지는 확인을 받고 정합니다.
 
-- 폰트: CC0나 퍼블릭 도메인 한글 폰트로 바꾸거나, 픽셀 글자를 코드로 직접 그립니다.
-- 앱 아이콘: 코드로 그린 대장간 아이콘으로 바꿉니다.
-- 소리: 아직 없습니다. 넣을 때는 CC0 소리나 코드로 합성한 소리만 씁니다.
+## 바꾼 기록
+
+- 7단계(2026-12-17): 갈무리 폰트(OFL) → 기기 기본 글꼴, Flutter 기본 아이콘 → 코드로 그린 아이콘, 효과음(코드 합성) 추가.
+- 소리 재생에는 `audioplayers` 패키지(MIT 라이선스, 코드 라이브러리)를 씁니다. 소리 자체는 위 표의 합성음입니다.
 
 ## 데이터
 

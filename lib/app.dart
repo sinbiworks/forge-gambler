@@ -18,9 +18,9 @@ class ForgeGamblerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        // 앱 전체 글꼴을 한글 픽셀 폰트(갈무리)로 맞춘다.
-        // pubspec.yaml의 fonts 항목에 등록한 이름과 같아야 한다.
-        fontFamily: 'Galmuri11',
+        // 글꼴은 따로 넣지 않고 기기 기본 글꼴(안드로이드 한글 글꼴)을 쓴다.
+        // 앱에 폰트 파일을 넣으면 라이선스 문서를 함께 실어야 해서(OFL 등),
+        // 저작권 걱정 없는 에셋만 쓰는 규칙에 맞게 기본 글꼴로 바꿨다(7단계).
         scaffoldBackgroundColor: Palette.nightDeep,
         colorScheme: const ColorScheme.dark(
           primary: Palette.forge,
