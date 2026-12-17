@@ -2,7 +2,9 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../logic/weapon.dart';
 import 'palette.dart';
+import 'weapon_sprites.dart';
 
 /// 무기 단계에 따른 빛 색.
 ///
@@ -15,53 +17,30 @@ Color? glowColorForLevel(int level) {
   return null;
 }
 
-/// 모루와 그 위에 놓인 검을 코드로 그린다(외부 그림 파일 없음, 저작권 걱정 없음).
+/// 모루와 그 위에 놓인 무기를 코드로 그린다(외부 그림 파일 없음, 저작권 걱정 없음).
 ///
 /// 그림은 "픽셀 지도" 방식이다. 아래 문자열의 글자 하나가 픽셀 하나이고,
 /// 글자마다 정해진 색으로 네모를 칠한다. 이렇게 하면 그림을 고칠 때
 /// 글자만 바꾸면 되고, 화면 크기가 달라도 칸 크기만 바꿔서 또렷하게 그릴 수 있다.
 class AnvilPainter extends CustomPainter {
-  AnvilPainter({required this.level, required this.hasWeapon, this.flash = 0});
+  AnvilPainter({
+    required this.level,
+    required this.hasWeapon,
+    this.weapon = WeaponKind.sword,
+    this.flash = 0,
+  });
 
-  /// 무기 강화 단계. 빛 색을 정한다.
+  /// 무기 강화 단계. 모습 등급(녹슨 쇠 → 문양 강철 → 보석 장식 → 전설)과 빛 색을 정한다.
   final int level;
+
+  /// 모루 위 무기 종류(검·망치·철퇴·도끼·방패).
+  final WeaponKind weapon;
 
   /// false면 무기 대신 부서진 조각을 그린다.
   final bool hasWeapon;
 
   /// 0~1. 성공했을 때 잠깐 하얗게 번쩍이는 정도.
   final double flash;
-
-  // 검 픽셀 지도 (11칸 × 26줄, 위가 칼끝)
-  // E: 외곽선, B: 칼날 밝은 면, b: 칼날 어두운 면, G: 칼막이, H: 손잡이, P: 칼자루 끝
-  static const List<String> _sword = [
-    '.....EE....',
-    '....EBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    '...EBBbE...',
-    'EEEEEEEEEEE',
-    'EGGGGGGGGGE',
-    'EEEEHHHEEEE',
-    '...EHHHE...',
-    '...EHHHE...',
-    '...EHHHE...',
-    '...EHHHE...',
-    '...EPPPE...',
-    '..EPPPPPE..',
-    '...EEEEE...',
-  ];
 
   // 부서진 칼날 조각들 (모루 위에 흩어져 있음). [x, y, 가로, 세로] 픽셀 단위.
   static const List<List<int>> _shards = [
@@ -75,7 +54,7 @@ class AnvilPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // 화면 크기에 맞춰 픽셀 한 칸의 크기를 정한다.
-    // 세로로는 검(26줄) + 모루(12줄), 가로로는 모루(뿔 포함 약 31칸)가 들어가야 한다.
+    // 세로로는 무기(가장 긴 검 26줄) + 모루(12줄), 가로로는 모루(뿔 포함 약 31칸)가 들어가야 한다.
     final fit = min(size.height / 40, size.width / 36);
     final px = fit.floorToDouble().clamp(2.0, 12.0);
     final centerX = size.width / 2;
@@ -84,7 +63,7 @@ class AnvilPainter extends CustomPainter {
     _paintAnvil(canvas, centerX, anvilTop, px);
 
     if (hasWeapon) {
-      _paintSword(canvas, centerX, anvilTop, px);
+      _paintWeapon(canvas, centerX, anvilTop, px);
     } else {
       _paintShards(canvas, centerX, anvilTop, px);
     }
@@ -110,14 +89,17 @@ class AnvilPainter extends CustomPainter {
     block(-12, 9, 24, 3, Palette.stoneDark); // 바닥
   }
 
-  void _paintSword(Canvas canvas, double cx, double anvilTop, double px) {
+  void _paintWeapon(Canvas canvas, double cx, double anvilTop, double px) {
     final glow = glowColorForLevel(level);
-    final width = _sword.first.length * px;
-    final height = _sword.length * px;
+    final tier = WeaponTier.forLevel(level);
+    final map = WeaponSprites.mapFor(weapon, tier);
+    final colors = WeaponSprites.colorsFor(weapon, tier);
+    final width = map.first.length * px;
+    final height = map.length * px;
     final left = cx - width / 2;
-    final top = anvilTop - height + px; // 칼자루 끝이 모루 윗면에 살짝 걸치게
+    final top = anvilTop - height + px; // 아래 끝이 모루 윗면에 살짝 걸치게
 
-    // 단계별 빛: 검 뒤에 흐릿한 빛 덩어리를 깐다.
+    // 단계별 빛: 무기 뒤에 흐릿한 빛 덩어리를 깐다.
     if (glow != null) {
       final glowPaint = Paint()
         ..color = glow.withValues(alpha: level >= 10 ? 0.55 : 0.35)
@@ -125,32 +107,19 @@ class AnvilPainter extends CustomPainter {
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(cx, top + height * 0.4),
-          width: width * 1.2,
+          width: width * 1.3,
           height: height * 0.9,
         ),
         glowPaint,
       );
     }
 
-    // 칼날은 빛 색을 살짝 섞어 단계가 눈에 보이게 한다.
-    Color tint(Color base) =>
-        glow == null ? base : Color.lerp(base, glow, 0.35)!;
-
-    final colors = <String, Color>{
-      'E': Palette.nightDeep,
-      'B': tint(const Color(0xFFE4E8F2)),
-      'b': tint(const Color(0xFF9AA2B8)),
-      'G': Palette.forgeLight,
-      'H': const Color(0xFF6B3A1E),
-      'P': Palette.forge,
-    };
-
     final paint = Paint();
-    for (var y = 0; y < _sword.length; y++) {
-      final row = _sword[y];
+    for (var y = 0; y < map.length; y++) {
+      final row = map[y];
       for (var x = 0; x < row.length; x++) {
         final color = colors[row[x]];
-        if (color == null) continue;
+        if (color == null) continue; // '.'은 빈칸
         // 성공 순간에는 하얀색 쪽으로 잠깐 섞는다.
         paint.color = flash > 0
             ? Color.lerp(color, Colors.white, flash)!
@@ -180,5 +149,8 @@ class AnvilPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(AnvilPainter old) =>
-      old.level != level || old.hasWeapon != hasWeapon || old.flash != flash;
+      old.level != level ||
+      old.hasWeapon != hasWeapon ||
+      old.weapon != weapon ||
+      old.flash != flash;
 }

@@ -34,7 +34,7 @@ class FixedRandom implements Random {
 }
 
 Order order(CustomerKind kind, int target, {int start = 0}) =>
-    Order(kind: kind, weaponName: '철검', startLevel: start, target: target);
+    Order(kind: kind, startLevel: start, target: target);
 
 /// 정해 둔 손님과 굴림 값으로 1일째 영업을 연 상태(손님은 아직 기다리는 중).
 ForgeSession shopWith(List<Order> orders, List<int> rolls, {int gold = 100}) =>
@@ -167,10 +167,13 @@ void main() {
     });
 
     test('거절하면 기록이 남고 바로 다음 손님이 온다', () {
-      final s = shopWith([
-        order(CustomerKind.villager, 3),
-        order(CustomerKind.adventurer, 6, start: 2),
-      ], [0]);
+      final s = shopWith(
+        [
+          order(CustomerKind.villager, 3),
+          order(CustomerKind.adventurer, 6, start: 2),
+        ],
+        [0],
+      );
       expect(s.offer!.kind, CustomerKind.villager);
       s.rejectOffer();
       expect(s.lastRecord!.outcome, OrderOutcome.rejected);
@@ -225,10 +228,8 @@ void main() {
 
     test('한 번 더 가다 깨지면 보수는 없고 위약금만 남는다', () {
       // 모험가 +4 → 목표 +5. +5에서 99는 파괴.
-      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [
-        0,
-        99,
-      ])..acceptOffer();
+      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [0, 99])
+        ..acceptOffer();
       s.hammer(); // +4 → +5, 비용 5
       expect(s.isAtDecision, isTrue);
       s.hammer(); // 한 번 더: 파괴, 비용 6
@@ -240,10 +241,8 @@ void main() {
 
     test('한 번 더 가다 하락해서 목표 아래로 내려가면 다시 두드려야 한다', () {
       // +5에서 80은 하락(성공 55, 유지 20, 하락 20).
-      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [
-        0,
-        80,
-      ])..acceptOffer();
+      final s = shopWith([order(CustomerKind.adventurer, 5, start: 4)], [0, 80])
+        ..acceptOffer();
       s.hammer(); // +5
       s.hammer(); // 하락 → +4
       expect(s.level, 4);
@@ -291,10 +290,13 @@ void main() {
     });
 
     test('판 기록: 납품 수와 가장 높게 납품한 단계', () {
-      final s = shopWith([
-        order(CustomerKind.villager, 3, start: 2),
-        order(CustomerKind.villager, 4, start: 3),
-      ], [0])..acceptOffer();
+      final s = shopWith(
+        [
+          order(CustomerKind.villager, 3, start: 2),
+          order(CustomerKind.villager, 4, start: 3),
+        ],
+        [0],
+      )..acceptOffer();
       expect(s.bestDeliveredLevel, isNull);
       s.hammer();
       s.deliver(); // +3 납품

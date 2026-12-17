@@ -30,28 +30,20 @@ class FixedRandom implements Random {
 
 /// 굴림 값과 손님을 정해 둔 영업 상태. 손님은 모험가 한 명이고, +0 철검을 맡기며
 /// 목표 +[target]을 원한다(기본 +10이라 끝까지 두드려 볼 수 있다).
-ForgeSession sessionWith(
-  List<int> rolls, {
-  int target = 10,
-  int gold = 100,
-}) => ForgeSession(
-  EnhanceEngine(
-    EnhanceTable.fromJson(
-      jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
-          as Map<String, dynamic>,
-    ),
-    random: FixedRandom(rolls),
-  ),
-  startGold: gold,
-  customers: ScriptedCustomers([
-    Order(
-      kind: CustomerKind.adventurer,
-      weaponName: '철검',
-      startLevel: 0,
-      target: target,
-    ),
-  ]),
-);
+ForgeSession sessionWith(List<int> rolls, {int target = 10, int gold = 100}) =>
+    ForgeSession(
+      EnhanceEngine(
+        EnhanceTable.fromJson(
+          jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
+              as Map<String, dynamic>,
+        ),
+        random: FixedRandom(rolls),
+      ),
+      startGold: gold,
+      customers: ScriptedCustomers([
+        Order(kind: CustomerKind.adventurer, startLevel: 0, target: target),
+      ]),
+    );
 
 /// 테스트용 시계. 타이밍 게이지가 이 시각을 읽으므로, 값을 바꿔 "언제 눌렀는지"를 정한다.
 /// 0이면 게이지 표시가 왼쪽 끝(빗나감)에 있다.
@@ -230,7 +222,7 @@ void main() {
 
   testWidgets('목표에 닿으면 납품하고 보수를 받는다', (tester) async {
     await pumpForge(tester, sessionWith([0], target: 2));
-    expect(textOf(tester, 'order-target'), '철검 +0 → 목표 +2');
+    expect(textOf(tester, 'order-target'), '녹슨 검 +0 → 목표 +2');
     expect(textOf(tester, 'order-terms'), '보수 80 · 위약금 40 · 팁 24/단계');
 
     await hammerAndWait(tester); // +1, 비용 2
@@ -245,7 +237,7 @@ void main() {
     await tester.tap(find.text('납품'));
     await tester.pump();
     expect(textOf(tester, 'gold'), '176');
-    expect(textOf(tester, 'result'), '납품! +2 철검, 보수 +80골드');
+    expect(textOf(tester, 'result'), '납품! +2 녹슨 검, 보수 +80골드');
     expect(find.text('납품 완료'), findsOneWidget);
     expect(find.text('다음 손님'), findsOneWidget);
     expect(find.text('납품 +80골드'), findsOneWidget);
@@ -272,7 +264,7 @@ void main() {
     await tester.tap(find.text('납품'));
     await tester.pump();
     expect(textOf(tester, 'gold'), '${100 - 2 - 2 - 3 + 104}');
-    expect(textOf(tester, 'result'), '납품! +3 철검, 보수 +104골드 (팁 포함)');
+    expect(textOf(tester, 'result'), '납품! +3 녹슨 검, 보수 +104골드 (팁 포함)');
   });
 
   testWidgets('포기를 누르면 한 번 묻고, 무기를 돌려주며 위약금 절반을 낸다', (tester) async {

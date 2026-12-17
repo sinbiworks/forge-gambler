@@ -36,12 +36,8 @@ class FixedRandom implements Random {
 }
 
 /// 테스트용 주문: 모험가가 +[start] 철검을 맡기며 +[target]을 원한다(보수 80, 위약금 40, 팁 24).
-Order orderTo(int target, {int start = 0}) => Order(
-  kind: CustomerKind.adventurer,
-  weaponName: '철검',
-  startLevel: start,
-  target: target,
-);
+Order orderTo(int target, {int start = 0}) =>
+    Order(kind: CustomerKind.adventurer, startLevel: start, target: target);
 
 /// 굴림 값을 정해 둔 영업 상태. 1일째 영업을 열고 첫 손님 주문을 받아 둔다.
 /// 주문을 따로 주지 않으면 목표 +10짜리 주문이라 끝까지 두드려 볼 수 있다.
@@ -49,13 +45,14 @@ ForgeSession sessionWith(
   List<int> rolls, {
   int startGold = 100,
   List<Order>? orders,
-}) => ForgeSession(
-  EnhanceEngine(loadRealTable(), random: FixedRandom(rolls)),
-  startGold: startGold,
-  customers: ScriptedCustomers(orders ?? [orderTo(10)]),
-)
-  ..startDay(1)
-  ..acceptOffer();
+}) =>
+    ForgeSession(
+        EnhanceEngine(loadRealTable(), random: FixedRandom(rolls)),
+        startGold: startGold,
+        customers: ScriptedCustomers(orders ?? [orderTo(10)]),
+      )
+      ..startDay(1)
+      ..acceptOffer();
 
 void main() {
   test('첫 주문을 받으면 골드 100, 맡긴 +0 무기로 바로 두드릴 수 있다', () {

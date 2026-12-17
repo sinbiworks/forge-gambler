@@ -11,6 +11,7 @@ import '../logic/enhance_table.dart';
 import '../logic/forge_session.dart';
 import '../logic/hammer_timing.dart';
 import '../logic/run_state.dart';
+import '../logic/weapon.dart';
 import '../nav/routes.dart';
 import 'anvil_painter.dart';
 import 'customer_portrait.dart';
@@ -550,6 +551,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                   painter: AnvilPainter(
                     level: _s.level,
                     hasWeapon: _s.hasWeapon,
+                    weapon: _s.weapon,
                     flash: flash,
                   ),
                   child: const SizedBox.expand(),
@@ -558,6 +560,16 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             ),
             const SizedBox(height: 6),
             _LevelLabel(level: _s.level, hasWeapon: _s.hasWeapon),
+            // 무기 이름과 모습 등급(예: 녹슨 검 → 문양 강철 검). 단계가 오르면 이름도 바뀐다.
+            if (_s.hasWeapon && _s.currentOrder != null)
+              Text(
+                _s.weaponName,
+                key: const ValueKey('weapon-name'),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: glowColorForLevel(_s.level) ?? Palette.textDim,
+                ),
+              ),
             const SizedBox(height: 4),
             _ResultLine(session: _s),
           ],
@@ -902,7 +914,7 @@ class _CustomerCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${shown.weaponName} +${shown.startLevel} → 목표 +${shown.target}',
+                        '${weaponDisplayName(shown.weapon, shown.startLevel)} +${shown.startLevel} → 목표 +${shown.target}',
                         key: const ValueKey('order-target'),
                         style: const TextStyle(
                           fontSize: 14,
@@ -978,7 +990,7 @@ class _ResultLine extends StatelessWidget {
     } else if (justFinished && record.outcome == OrderOutcome.delivered) {
       final tip = record.level > record.order.target ? ' (팁 포함)' : '';
       text =
-          '납품! +${record.level} ${record.order.weaponName}, 보수 +${record.goldChange}골드$tip';
+          '납품! +${record.level} ${weaponDisplayName(record.order.weapon, record.level)}, 보수 +${record.goldChange}골드$tip';
       color = Palette.success;
     } else if (justFinished && record.outcome == OrderOutcome.destroyed) {
       text = '파괴! 위약금 ${-record.goldChange}골드를 물었어요';

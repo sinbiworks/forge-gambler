@@ -21,6 +21,7 @@ import 'customer.dart';
 import 'enhance_engine.dart';
 import 'enhance_table.dart';
 import 'hammer_timing.dart';
+import 'weapon.dart';
 
 /// 망치를 두드릴 수 없는 이유. 화면에서 버튼 아래 안내 문구로 쓴다.
 enum HammerBlock {
@@ -172,8 +173,13 @@ class ForgeSession {
   /// 화면 손님 카드에 보여 줄 주문: 진행 중인 주문, 없으면 기다리는 손님.
   Order? get currentOrder => _order ?? _offer;
 
-  /// 모루 위 무기 이름(주문이 없으면 '무기').
-  String get weaponName => currentOrder?.weaponName ?? '무기';
+  /// 모루 위 무기 종류. 손님이 들고 온 무기를 따르고, 손님이 없으면 검으로 본다.
+  WeaponKind get weapon => currentOrder?.weapon ?? WeaponKind.sword;
+
+  /// 모루 위 무기 이름(예: '문양 강철 도끼'). 주문이 없으면 '무기'.
+  String get weaponName => currentOrder == null
+      ? '무기'
+      : weaponDisplayName(currentOrder!.weapon, _level);
 
   /// 이번 판에서 끝난 손님 기록(오래된 순서).
   List<OrderRecord> get records => List.unmodifiable(_records);

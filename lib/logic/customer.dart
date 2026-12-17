@@ -11,6 +11,8 @@
 
 import 'dart:math';
 
+import 'weapon.dart';
+
 /// 손님 종류. 기획안 표의 값을 그대로 들고 있다.
 enum CustomerKind {
   villager(
@@ -83,15 +85,18 @@ enum CustomerKind {
 class Order {
   const Order({
     required this.kind,
-    required this.weaponName,
+    this.weapon = WeaponKind.sword,
     required this.startLevel,
     required this.target,
   }) : assert(startLevel < target);
 
   final CustomerKind kind;
 
-  /// 맡긴 무기 이름. 무기 5종(검·망치·철퇴·도끼·방패)은 6단계에서 늘린다.
-  final String weaponName;
+  /// 맡긴 무기 종류(검·망치·철퇴·도끼·방패). 강화 확률은 종류와 상관없이 같다.
+  final WeaponKind weapon;
+
+  /// 맡긴 무기의 짧은 이름(예: '도끼').
+  String get weaponName => weapon.label;
 
   /// 맡길 때 무기의 단계(+0~+2).
   final int startLevel;
@@ -160,9 +165,11 @@ class CustomerGenerator {
         kind.minTarget + _random.nextInt(kind.maxTarget - kind.minTarget + 1);
     // 맡기는 단계는 +0~+2 중 하나. 목표보다 낮아야 하므로 목표-1에서 자른다.
     final startLevel = min(_random.nextInt(maxStartLevel + 1), target - 1);
+    // 무기 종류는 다섯 가지 중 하나를 똑같은 확률로 고른다(기획안: 확률표는 공통).
+    final weapon = WeaponKind.values[_random.nextInt(WeaponKind.values.length)];
     return Order(
       kind: kind,
-      weaponName: '철검',
+      weapon: weapon,
       startLevel: startLevel,
       target: target,
     );
