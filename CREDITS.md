@@ -25,15 +25,10 @@
 | 웹·윈도우 아이콘 | `web/favicon.png`, `web/icons/*.png`, `windows/runner/resources/app_icon.ico` | `tool/make_icons.py` (위와 같은 그림) | 이 레포의 코드 | 맞음 |
 | 글꼴 | (앱에 넣지 않음) | 기기 기본 글꼴(안드로이드 한글 글꼴)을 그대로 씀 | 앱에 싣는 파일 없음 | 맞음 |
 
-## 앱에 싣지 않는 파일
-
-- 갈무리(Galmuri) 2.40.3 폰트 `assets/fonts/Galmuri11.ttf`, `Galmuri11-Bold.ttf`, `Galmuri-OFL.txt`
-  (Lee Minseo, https://github.com/quiple/galmuri, SIL Open Font License 1.1).
-  7단계에서 `pubspec.yaml`에서 빼서 앱(APK)에는 더 이상 들어가지 않습니다. 레포에서 파일을 지울지는 확인을 받고 정합니다.
-
 ## 바꾼 기록
 
 - 7단계(2026-12-17): 갈무리 폰트(OFL) → 기기 기본 글꼴, Flutter 기본 아이콘 → 코드로 그린 아이콘, 효과음(코드 합성) 추가.
+- 2026-12-18: 앱에서 쓰지 않던 갈무리 폰트 파일(`assets/fonts/`의 ttf 2개와 라이선스 문서)을 레포에서 지움.
 - 소리 재생에는 `audioplayers` 패키지(MIT 라이선스, 코드 라이브러리)를 씁니다. 소리 자체는 위 표의 합성음입니다.
 
 ## 데이터

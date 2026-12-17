@@ -825,7 +825,7 @@ class _TopBar extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        // 평판 하트 3개 (♥ 글자는 갈무리 폰트에 들어 있는 기호)
+        // 평판 하트 3개 (♥ 글자는 기기 기본 글꼴로 그림)
         const Text('♥♥♥', style: TextStyle(fontSize: 18, color: Palette.heart)),
       ],
     );
