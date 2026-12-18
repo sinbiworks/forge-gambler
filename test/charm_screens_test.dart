@@ -1,4 +1,4 @@
-// 부적 화면 테스트(9단계): 영업 화면 아래 부적 슬롯, 부적 상점에서 부적 받기.
+// 부적 화면 테스트: 영업 화면 아래 부적 슬롯(9단계), 부적 상점에서 사고팔기(10단계).
 
 import 'dart:convert';
 import 'dart:io';
@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/logic/charm.dart';
+import 'package:forge_gambler/logic/charm_shop.dart';
 import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
@@ -69,35 +70,44 @@ void main() {
     expect(find.textContaining('고양이 발바닥 (일반)'), findsOneWidget);
   });
 
-  testWidgets('부적 상점: 3장 중 1장을 받으면 내 부적에 들어가고 오늘은 더 못 받는다', (tester) async {
+  testWidgets('부적 상점: 등급 탭에서 골드로 사면 골드가 줄고 내 부적에 들어간다', (tester) async {
     phoneSize(tester);
     final run = RunState()
       ..charmCatalog = catalog
-      ..shopRandom = Random(5)
       ..session = newSession();
     await tester.pumpWidget(MaterialApp(home: ShopScreen(run: run)));
 
-    final offers = run.shopOffers();
-    expect(offers, hasLength(3));
-    for (final c in offers) {
-      expect(find.text('${c.name} · ${c.rarity.label}'), findsOneWidget);
-    }
+    // 처음엔 일반 탭: 일반 5장이 값과 함께 보인다.
+    expect(find.text('일반 5'), findsOneWidget);
+    expect(find.text('숯 한 줌 · 일반'), findsOneWidget);
+    expect(find.text('30골드'), findsNWidgets(5));
+    expect(find.text('가진 골드 100'), findsOneWidget);
 
-    final first = offers.first;
-    await tester.tap(find.byKey(ValueKey('pick-${first.id}')));
+    await tester.tap(find.byKey(const ValueKey('buy-charcoal')));
     await tester.pump();
+    expect(run.session!.charms.charms, [catalog.byId('charcoal')]);
+    expect(find.text('가진 골드 70'), findsOneWidget);
+    expect(find.text('숯 한 줌을 샀어요 (-30골드)'), findsOneWidget);
+    expect(find.text('보유'), findsOneWidget);
 
-    expect(run.session!.charms.charms, [first]);
-    expect(run.canPickCharm, isFalse);
-    expect(find.text('오늘 부적을 받았어요. 내일 또 와요!'), findsOneWidget);
-
-    // 한 번 더 눌러도 늘지 않는다.
-    await tester.tap(find.byKey(ValueKey('pick-${offers[1].id}')));
+    // 희귀 탭으로 옮겨 산다.
+    await tester.tap(find.byKey(const ValueKey('tab-rare')));
     await tester.pump();
-    expect(run.session!.charms.charms, hasLength(1));
+    expect(find.text('도박사의 주사위 · 희귀'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('buy-gambler_dice')));
+    await tester.pump();
+    expect(find.text('가진 골드 10'), findsOneWidget);
+
+    // 남은 10골드로는 전설(120)을 못 산다.
+    await tester.tap(find.byKey(const ValueKey('tab-legendary')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('buy-red_moon')));
+    await tester.pump();
+    expect(find.text('골드가 모자라요'), findsOneWidget);
+    expect(run.session!.charms.charms, hasLength(2));
   });
 
-  testWidgets('부적 상점: 칸이 다 차 있으면 뺄 부적을 골라 바꾼다', (tester) async {
+  testWidgets('부적 상점: 칸이 꽉 차면 못 사고, 내 부적을 눌러 절반 값에 팔면 살 수 있다', (tester) async {
     phoneSize(tester);
     final session = newSession();
     for (final id in [
@@ -111,19 +121,29 @@ void main() {
     }
     final run = RunState()
       ..charmCatalog = catalog
-      ..shopRandom = Random(5)
       ..session = session;
     await tester.pumpWidget(MaterialApp(home: ShopScreen(run: run)));
 
-    final pick = run.shopOffers().first;
-    await tester.tap(find.byKey(ValueKey('pick-${pick.id}')));
-    await tester.pumpAndSettle();
-    expect(find.text('${pick.name} 대신 뺄 부적'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tab-rare')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('buy-gambler_dice')));
+    await tester.pump();
+    expect(find.text(BuyResult.slotsFull.message), findsOneWidget);
+    expect(session.charms.has('gambler_dice'), isFalse);
 
-    await tester.tap(find.byKey(const ValueKey('replace-1'))); // 정 맞은 모루
+    // 2번째 칸(정 맞은 모루)을 판다.
+    await tester.tap(find.byKey(const ValueKey('owned-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('정 맞은 모루를 팔까요?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-sell')));
     await tester.pumpAndSettle();
     expect(session.charms.has('true_anvil'), isFalse);
-    expect(session.charms.has(pick.id), isTrue);
+    expect(find.text('가진 골드 115'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('buy-gambler_dice')));
+    await tester.pump();
+    expect(session.charms.has('gambler_dice'), isTrue);
     expect(session.charms.charms, hasLength(5));
+    expect(find.text('가진 골드 55'), findsOneWidget);
   });
 }

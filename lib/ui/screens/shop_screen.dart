@@ -1,17 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../logic/charm.dart';
+import '../../logic/charm_shop.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
 import '../charm_badge.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
-/// 6. 부적 상점. 하루 정산 뒤에 들러 부적을 고르는 곳이다.
+/// 6. 부적 상점. 하루 정산 뒤에 들러 골드로 부적을 사고판다(10단계).
 ///
-/// 9단계(부적 카드): 오늘의 부적 3장 중 1장을 무료로 받는다. 칸이 다 찼으면
-/// 뺄 부적을 하나 골라 바꾼다. 10단계(상점)에서 가격(일반 30·희귀 60·전설 120골드),
-/// 새로고침, 팔기가 들어오면서 '무료 1장'은 '골드로 사기'로 바뀐다.
+/// 일반 모드 규칙(docs/CHARMS.md 1절):
+/// - 해금한 부적 전부를 등급별 탭(일반 · 희귀 · 전설)에 고정 목록으로 진열한다.
+/// - 값은 일반 30 · 희귀 60 · 전설 120골드. 같은 부적은 두 장 가질 수 없다.
+/// - 칸(5칸)이 꽉 차면 살 수 없다. 위쪽 '내 부적' 칸을 눌러 산 값의 절반에 팔아 비운다.
+/// - 사고 나서도 가장 싼 망치질 한 번 값은 남아야 한다(다음 날 영업을 못 하면 판이 끝나서).
+/// 실제 규칙 계산은 logic/charm_shop.dart가 하고, 이 화면은 보여 주고 누른 것을 전한다.
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key, required this.run});
 
@@ -24,54 +28,85 @@ class ShopScreen extends StatefulWidget {
 class _ShopScreenState extends State<ShopScreen> {
   RunState get run => widget.run;
 
-  Future<void> _pick(Charm charm) async {
-    final session = run.session;
-    if (session == null || !run.canPickCharm) return;
+  /// 지금 보고 있는 등급 탭.
+  CharmRarity _tab = CharmRarity.common;
 
-    int? replace;
-    if (session.charms.isFull) {
-      // 칸이 다 찼으면 뺄 부적을 고른다(기획안: 칸이 차면 하나를 팔아야 새로 넣을 수 있다).
-      replace = await showDialog<int>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          backgroundColor: Palette.night,
-          title: Text(
-            '${charm.name} 대신 뺄 부적',
-            style: const TextStyle(color: Palette.text, fontSize: 17),
-          ),
-          children: [
-            for (final (i, c) in session.charms.charms.indexed)
-              SimpleDialogOption(
-                key: ValueKey('replace-$i'),
-                onPressed: () => Navigator.pop(context, i),
-                child: Row(
-                  children: [
-                    CharmBadge(charm: c, size: 36),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        c.name,
-                        style: const TextStyle(color: Palette.text),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+  /// 바로 전에 사거나 판 결과 한 줄. null이면 기본 안내를 보인다.
+  String? _notice;
+  bool _noticeIsError = false;
+
+  void _buy(Charm charm) {
+    final shop = run.shop;
+    if (shop == null) return;
+    final price = shop.priceOf(charm);
+    final result = run.buyCharm(charm);
+    setState(() {
+      if (result == BuyResult.bought) {
+        _notice = '${withObject(charm.name)} 샀어요 (-$price골드)';
+        _noticeIsError = false;
+      } else {
+        _notice = result.message;
+        _noticeIsError = true;
+      }
+    });
+  }
+
+  Future<void> _sell(int index) async {
+    final shop = run.shop;
+    final session = run.session;
+    if (shop == null || session == null) return;
+    final charm = session.charms.charms[index];
+    final gold = shop.sellPriceOf(charm);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Palette.night,
+        title: Text(
+          '${withObject(charm.name)} 팔까요?',
+          style: const TextStyle(color: Palette.text, fontSize: 17),
         ),
-      );
-      if (replace == null) return;
-    }
-    setState(() => run.pickCharm(charm, replaceIndex: replace));
+        content: Text(
+          '$gold골드를 받아요(산 값의 절반). 다시 사려면 제값을 내야 해요.',
+          style: const TextStyle(color: Palette.textDim, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('그만두기', style: TextStyle(color: Palette.textDim)),
+          ),
+          TextButton(
+            key: const ValueKey('confirm-sell'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              '팔기',
+              style: TextStyle(color: Palette.forgeLight),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final got = run.sellCharm(index);
+    if (got == null) return;
+    setState(() {
+      _notice = '${withObject(charm.name)} 팔았어요 (+$got골드)';
+      _noticeIsError = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final session = run.session;
-    final offers = run.shopOffers();
+    final shop = run.shop;
+    final stock = run.shopStock();
     final owned = session?.charms.charms ?? const <Charm>[];
     final slots = session?.charms.slots ?? 5;
-    final canPick = run.canPickCharm && session != null;
+    final inTab = stock.where((c) => c.rarity == _tab).toList();
+
+    final defaultNotice = owned.length >= slots
+        ? '칸이 꽉 찼어요. 내 부적을 눌러 팔면 칸이 비어요'
+        : '해금한 부적 ${stock.length}종 · 일반 30 · 희귀 60 · 전설 120골드';
 
     return GamePage(
       title: '부적 상점',
@@ -79,40 +114,86 @@ class _ShopScreenState extends State<ShopScreen> {
       children: [
         Text(
           '가진 골드 ${run.gold}',
-          style: const TextStyle(fontSize: 18, color: Palette.glowGold),
+          key: const ValueKey('shop-gold'),
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: Palette.glowGold,
+          ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          canPick ? '오늘의 부적 3장 중 1장을 무료로 받을 수 있어요' : '오늘 부적을 받았어요. 내일 또 와요!',
-          key: const ValueKey('shop-status'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: Palette.textDim),
-        ),
-        const SizedBox(height: 12),
-        if (offers.isEmpty)
-          const ComingSoonBox(note: '부적 목록을 읽지 못했어요')
-        else
-          for (final charm in offers)
-            _OfferCard(
-              charm: charm,
-              enabled: canPick,
-              onPick: () => _pick(charm),
-            ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
+
+        // ── 내 부적: 칸을 누르면 판다 ──
         const Text('내 부적', style: TextStyle(fontSize: 14, color: Palette.text)),
         const SizedBox(height: 6),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             for (var i = 0; i < slots; i++)
-              CharmBadge(charm: i < owned.length ? owned[i] : null, size: 46),
+              GestureDetector(
+                key: ValueKey('owned-$i'),
+                onTap: i < owned.length ? () => _sell(i) : null,
+                child: CharmBadge(
+                  charm: i < owned.length ? owned[i] : null,
+                  size: 50,
+                ),
+              ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         const Text(
-          '골드로 사기·새로고침·팔기는 10단계에서 열려요',
+          '가진 부적을 누르면 산 값의 절반에 팔 수 있어요',
           style: TextStyle(fontSize: 12, color: Palette.textDim),
         ),
+        const SizedBox(height: 10),
+        Text(
+          _notice ?? defaultNotice,
+          key: const ValueKey('shop-status'),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            color: _noticeIsError && _notice != null
+                ? Palette.down
+                : Palette.text,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // ── 등급 탭 ──
+        Row(
+          children: [
+            for (final r in CharmRarity.values)
+              Expanded(
+                child: _RarityTab(
+                  rarity: r,
+                  count: stock.where((c) => c.rarity == r).length,
+                  selected: r == _tab,
+                  onTap: () => setState(() => _tab = r),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        if (shop == null || stock.isEmpty)
+          const ComingSoonBox(note: '부적 목록을 읽지 못했어요')
+        else if (inTab.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              '아직 해금한 부적이 없어요',
+              style: TextStyle(color: Palette.textDim),
+            ),
+          )
+        else
+          for (final charm in inTab)
+            _OfferCard(
+              charm: charm,
+              price: shop.priceOf(charm),
+              owned: session?.charms.has(charm.id) ?? false,
+              affordable: run.gold >= shop.priceOf(charm),
+              onBuy: () => _buy(charm),
+            ),
         const SizedBox(height: 16),
         MenuButton(
           label: '다음 날 영업',
@@ -131,65 +212,138 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 }
 
-/// 상점에 놓인 부적 한 장: 그림, 이름·등급, 효과, [받기] 버튼.
+/// 이름 뒤에 알맞은 목적격 조사(을/를)를 붙인다. 받침이 있으면 '을', 없으면 '를'.
+/// 한글이 아닌 글자로 끝나면 '을(를)'.
+String withObject(String name) {
+  if (name.isEmpty) return name;
+  final code = name.codeUnitAt(name.length - 1);
+  if (code < 0xAC00 || code > 0xD7A3) return '$name을(를)';
+  return (code - 0xAC00) % 28 == 0 ? '$name를' : '$name을';
+}
+
+/// 등급 탭 하나: '일반 5' 처럼 등급 이름과 진열된 수.
+class _RarityTab extends StatelessWidget {
+  const _RarityTab({
+    required this.rarity,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final CharmRarity rarity;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final rim = colorForRarity(rarity);
+    return GestureDetector(
+      key: ValueKey('tab-${rarity.name}'),
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? Palette.nightMid : Palette.night,
+          border: Border.all(
+            color: selected ? rim : Palette.stone,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '${rarity.label} $count',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            color: selected ? rim : Palette.textDim,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 상점에 놓인 부적 한 장: 그림, 이름·등급, 효과, 값과 [사기] 버튼.
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
     required this.charm,
-    required this.enabled,
-    required this.onPick,
+    required this.price,
+    required this.owned,
+    required this.affordable,
+    required this.onBuy,
   });
 
   final Charm charm;
-  final bool enabled;
-  final VoidCallback onPick;
+  final int price;
+  final bool owned;
+  final bool affordable;
+  final VoidCallback onBuy;
 
   @override
   Widget build(BuildContext context) {
     final rim = colorForRarity(charm.rarity);
-    return Container(
-      key: ValueKey('offer-${charm.id}'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Palette.night,
-        border: Border.all(color: rim, width: 2),
-      ),
-      child: Row(
-        children: [
-          CharmBadge(charm: charm, size: 48),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Opacity(
+      opacity: owned ? 0.55 : 1,
+      child: Container(
+        key: ValueKey('offer-${charm.id}'),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Palette.night,
+          border: Border.all(color: rim, width: 2),
+        ),
+        child: Row(
+          children: [
+            CharmBadge(charm: charm, size: 48),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${charm.name} · ${charm.rarity.label}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: rim,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    charm.text,
+                    style: const TextStyle(fontSize: 12, color: Palette.text),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
               children: [
                 Text(
-                  '${charm.name} · ${charm.rarity.label}',
+                  '$price골드',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: rim,
+                    // 골드가 모자라면 값을 붉게.
+                    color: affordable ? Palette.glowGold : Palette.destroy,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  charm.text,
-                  style: const TextStyle(fontSize: 12, color: Palette.text),
+                TextButton(
+                  key: ValueKey('buy-${charm.id}'),
+                  onPressed: owned ? null : onBuy,
+                  child: Text(
+                    owned ? '보유' : '사기',
+                    style: TextStyle(
+                      color: owned ? Palette.stoneLight : Palette.forgeLight,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            key: ValueKey('pick-${charm.id}'),
-            onPressed: enabled ? onPick : null,
-            child: Text(
-              '받기',
-              style: TextStyle(
-                color: enabled ? Palette.forgeLight : Palette.stoneLight,
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

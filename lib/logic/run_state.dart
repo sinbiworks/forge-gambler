@@ -1,6 +1,5 @@
-import 'dart:math';
-
 import 'charm.dart';
+import 'charm_shop.dart';
 import 'forge_session.dart';
 
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
@@ -49,51 +48,47 @@ class RunState {
   /// 지금 골드. 영업을 한 번도 열지 않았으면 0.
   int get gold => session?.gold ?? 0;
 
-  // ───────────────────────── 부적(9단계) ─────────────────────────
+  // ───────────────────────── 부적(9단계)과 상점(10단계) ─────────────────────────
 
   /// 부적 목록(charms.json). 영업 화면이 처음 열릴 때 확률표와 함께 읽는다.
-  CharmCatalog? charmCatalog;
-
-  /// 상점 진열을 정하는 난수. 테스트에서 바꿔 끼울 수 있다.
-  Random shopRandom = Random();
-
-  /// 오늘 상점에 놓인 부적과 그 날짜. 화면을 다시 열어도 같은 부적이 보이게 기억한다.
-  List<Charm> _shopOffers = const [];
-  int _shopDay = 0;
-
-  /// 오늘 부적을 이미 받았는지(지금은 하루 1장 무료. 10단계에서 골드로 사게 바뀐다).
-  bool _pickedToday = false;
-  int _pickedDay = 0;
-
-  /// 오늘 상점에 놓일 부적 3장. 이미 가진 부적은 나오지 않는다.
-  List<Charm> shopOffers() {
-    final catalog = charmCatalog;
-    if (catalog == null) return const [];
-    if (_shopDay != day) {
-      _shopDay = day;
-      _shopOffers = catalog.randomOffer(
-        shopRandom,
-        exclude: session?.charms.charms ?? const [],
-      );
-    }
-    return _shopOffers;
+  CharmCatalog? get charmCatalog => _charmCatalog;
+  set charmCatalog(CharmCatalog? catalog) {
+    _charmCatalog = catalog;
+    _shop = null; // 목록이 바뀌면 상점을 새로 만든다.
   }
 
-  /// 오늘 부적을 받을 수 있는지.
-  bool get canPickCharm => !(_pickedToday && _pickedDay == day);
+  CharmCatalog? _charmCatalog;
+  CharmShop? _shop;
 
-  /// 상점의 부적 [charm]을 받는다. 칸이 다 찼으면 [replaceIndex]번 칸을 비우고 넣는다.
-  /// 받았으면 true.
-  bool pickCharm(Charm charm, {int? replaceIndex}) {
-    final s = session;
-    if (s == null || !canPickCharm) return false;
-    if (s.charms.isFull) {
-      if (replaceIndex == null) return false;
-      s.removeCharmAt(replaceIndex);
-    }
-    if (!s.addCharm(charm)) return false;
-    _pickedToday = true;
-    _pickedDay = day;
-    return true;
+  /// 이 판의 부적 상점. 부적 목록을 아직 못 읽었으면 null.
+  ///
+  /// 모드마다 규칙이 다르다(docs/CHARMS.md 1절). 지금은 세 모드 모두 일반 규칙이고,
+  /// 하드 제약은 17단계, 무한 모드의 무작위 진열·버리고 사기는 18단계에서 끼운다.
+  CharmShop? get shop {
+    final catalog = _charmCatalog;
+    if (catalog == null) return null;
+    return _shop ??= CharmShop(catalog: catalog, rules: shopRulesFor(mode));
   }
+
+  /// [mode]의 상점 규칙.
+  static ShopRules shopRulesFor(RunMode mode) => switch (mode) {
+    RunMode.normal ||
+    RunMode.hard ||
+    RunMode.endless => const NormalShopRules(),
+  };
+
+  /// 오늘 상점 진열. 상점이 없으면 빈 목록.
+  List<Charm> shopStock() => shop?.stock(session, day: day) ?? const [];
+
+  /// [charm]을 지금 살 수 있는지.
+  BuyResult canBuy(Charm charm) =>
+      shop?.check(session, charm, day: day) ?? BuyResult.noSession;
+
+  /// 상점에서 [charm]을 골드로 산다.
+  BuyResult buyCharm(Charm charm, {int? discardIndex}) =>
+      shop?.buy(session, charm, day: day, discardIndex: discardIndex) ??
+      BuyResult.noSession;
+
+  /// [index]번 칸의 부적을 판다. 받은 골드, 팔 수 없으면 null.
+  int? sellCharm(int index) => shop?.sell(session, index);
 }

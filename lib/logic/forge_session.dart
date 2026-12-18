@@ -21,6 +21,8 @@
 // 파괴 결과에 끼어든다. 효과 계산은 charm.dart의 [CharmLoadout]이 하고,
 // 이 파일은 "언제 물어볼지"만 정한다.
 
+import 'dart:math';
+
 import 'charm.dart';
 import 'customer.dart';
 import 'enhance_engine.dart';
@@ -241,8 +243,11 @@ class ForgeSession {
   /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
   /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
   /// 이러면 판이 실패로 끝난다(기획안에 없어서 정한 규칙, 로드맵 5단계 메모).
-  bool get isBroke =>
-      _order == null && _gold < charms.adjustCost(table.stepAt(0).cost);
+  bool get isBroke => _order == null && _gold < cheapestHammerCost;
+
+  /// 가장 싼 망치질(+0 → +1) 비용(부적 반영). 이보다 골드가 적으면 영업을 못 한다.
+  /// 부적 상점(10단계)은 사고 나서 이만큼은 남게 한다(망치질 밑천).
+  int get cheapestHammerCost => charms.adjustCost(table.stepAt(0).cost);
 
   /// 목표 단계에 닿아서 "납품할까, 한 번 더 갈까"를 골라야 하는 순간인지.
   /// 이때 망치를 두드리면 '한 번 더'다. +10이면 더 갈 곳이 없어 납품만 된다.
@@ -545,6 +550,14 @@ class ForgeSession {
   }
 
   // ───────────────────────── 부적 ─────────────────────────
+
+  /// 영업 밖에서 골드를 더하거나 뺀다(부적 상점에서 사고팔기, 10단계).
+  /// 골드는 0 아래로 내려가지 않는다. 바뀐 만큼을 돌려준다.
+  int changeGold(int delta) {
+    final before = _gold;
+    _gold = max(0, _gold + delta);
+    return _gold - before;
+  }
 
   /// 부적을 빈 칸에 끼운다. 칸이 다 찼거나 이미 가진 부적이면 false.
   bool addCharm(Charm charm) {

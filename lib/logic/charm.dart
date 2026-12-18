@@ -122,6 +122,7 @@ class Charm {
     required this.rarity,
     required this.text,
     required this.effects,
+    this.startsUnlocked = true,
   });
 
   factory Charm.fromJson(Map<String, dynamic> json) => Charm(
@@ -134,6 +135,7 @@ class Charm {
       for (final e in json['effects'] as List<dynamic>)
         CharmEffect.fromJson(e as Map<String, dynamic>),
     ],
+    startsUnlocked: !((json['locked'] as bool?) ?? false),
   );
 
   /// 저장(14단계)과 테스트에서 쓰는 영어 이름.
@@ -151,6 +153,10 @@ class Charm {
   final String text;
 
   final List<CharmEffect> effects;
+
+  /// 처음부터 상점에 나오는지. JSON에 "locked": true면 false.
+  /// 10-1단계에서 더하는 새 25종은 locked로 두고, 16단계(명성 상점)에서 명성으로 연다.
+  final bool startsUnlocked;
 
   /// 이 부적의 [type] 효과들.
   Iterable<CharmEffect> effectsOf(CharmEffectType type) =>
@@ -190,6 +196,10 @@ class CharmCatalog {
     }
     return null;
   }
+
+  /// 처음부터 열린 부적(locked가 아닌 것). 해금(16단계) 전까지 상점에 나오는 목록.
+  List<Charm> get startingUnlocked =>
+      charms.where((c) => c.startsUnlocked).toList();
 
   /// 상점에 놓을 부적 [count]장을 무작위로 고른다. [exclude]에 든 부적(이미 가진 것)은 빼고,
   /// 같은 부적은 두 번 나오지 않는다. 남은 부적이 모자라면 있는 만큼만.

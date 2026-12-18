@@ -28,6 +28,9 @@ Future<void> wait(WidgetTester tester) async {
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
+  // 상점처럼 내용이 긴 화면은 버튼이 아래로 밀려 있으니, 먼저 보이게 스크롤한다.
+  await tester.ensureVisible(find.text(text).last);
+  await tester.pump();
   await tester.tap(find.text(text).last);
   await wait(tester);
 }

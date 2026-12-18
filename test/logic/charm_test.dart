@@ -12,7 +12,6 @@ import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/forge_session.dart';
-import 'package:forge_gambler/logic/run_state.dart';
 
 EnhanceTable loadRealTable() => EnhanceTable.fromJson(
   jsonDecode(File('assets/data/enhance_table.json').readAsStringSync())
@@ -386,45 +385,6 @@ void main() {
       final r = o.withDestroyBonus(10);
       expect(r, const EnhanceOdds(success: 45, keep: 0, down: 0, destroy: 55));
       expect(r.total, 100);
-    });
-  });
-
-  group('한 판 상점(RunState)', () {
-    RunState runWith(List<String> owned) {
-      final run = RunState()
-        ..charmCatalog = catalog
-        ..shopRandom = Random(7)
-        ..session = sessionWith(owned);
-      return run;
-    }
-
-    test('하루에 한 번 3장이 놓이고, 같은 날 다시 열어도 같은 3장', () {
-      final run = runWith(['red_moon']);
-      final a = run.shopOffers();
-      expect(a, hasLength(3));
-      expect(a.any((c) => c.id == 'red_moon'), isFalse);
-      expect(run.shopOffers(), same(a));
-      run.nextDay();
-      expect(run.shopOffers(), isNot(same(a)));
-    });
-
-    test('하루 1장 받기, 칸이 다 차면 뺄 칸을 골라야 한다', () {
-      final run = runWith([
-        'charcoal',
-        'true_anvil',
-        'cat_paw',
-        'regular_ledger',
-        'cold_bucket',
-      ]);
-      final pick = run.shopOffers().first;
-      expect(run.pickCharm(pick), isFalse, reason: '칸이 다 참');
-      expect(run.pickCharm(pick, replaceIndex: 0), isTrue);
-      expect(run.session!.charms.charms.last, pick);
-      expect(run.session!.charms.has('charcoal'), isFalse);
-      expect(run.canPickCharm, isFalse);
-      expect(run.pickCharm(run.shopOffers()[1], replaceIndex: 0), isFalse);
-      run.nextDay();
-      expect(run.canPickCharm, isTrue);
     });
   });
 }
