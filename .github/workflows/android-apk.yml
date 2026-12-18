@@ -1,6 +1,6 @@
 # main 브랜치에 코드가 올라갈 때마다 안드로이드 APK를 자동으로 빌드해서
 # GitHub Release에 올린다. 폰 브라우저에서 아래 주소로 항상 최신 APK를 받을 수 있다.
-#   https://github.com/sinbiworks/flutter/releases/latest/download/forge_gambler.apk
+#   https://github.com/sinbiworks/forge-gambler/releases/latest/download/forge_gambler.apk
 name: Android APK
 
 on:
@@ -22,6 +22,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # 업로드 키(구글 플레이용 서명 키)가 GitHub Secrets에 들어 있는지.
+    # 비밀값 자체는 if 조건에 바로 못 쓰므로 true/false 글자로 바꿔 둔다.
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: 코드 받기
         uses: actions/checkout@v4
@@ -50,10 +54,38 @@ jobs:
       - name: 테스트
         run: flutter test
 
+      # 업로드 키가 있으면 base64 글자를 키 파일로 되돌려 놓는다.
+      # 키 파일은 이 빌드 기계 안에만 잠깐 생기고 레포에는 들어가지 않는다.
+      # android/app/build.gradle.kts가 아래 환경 변수를 읽어 서명한다.
+      - name: 업로드 키 준비
+        if: env.HAS_UPLOAD_KEY == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
+
       # 빌드 번호를 실행 번호로 올려서, 폰에서 어떤 빌드인지 구분할 수 있게 한다.
-      # 아직 출시용 서명 키가 없어서 릴리스 빌드도 디버그 키로 서명된다.
+      # 구글 플레이도 올릴 때마다 번호가 커져야 받아 준다.
+      # 업로드 키가 없으면 디버그 키로 서명된다(폰 설치 테스트용).
       - name: APK 빌드
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      # 구글 플레이 비공개 테스트에 올리는 파일(.aab). 업로드 키가 있을 때만 만든다.
+      # 디버그 키로 서명한 .aab는 플레이 콘솔이 받지 않기 때문이다.
+      - name: 앱 번들(AAB) 빌드
+        if: env.HAS_UPLOAD_KEY == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build appbundle --release --build-number=${{ github.run_number }}
+          cp build/app/outputs/bundle/release/app-release.aab forge_gambler.aab
 
       - name: APK 이름 정리
         run: cp build/app/outputs/flutter-apk/app-release.apk forge_gambler.apk
@@ -66,7 +98,9 @@ jobs:
         run: |
           TAG="build-${{ github.run_number }}"
           SHORT_SHA="$(git rev-parse --short HEAD)"
-          gh release create "$TAG" forge_gambler.apk \
+          FILES="forge_gambler.apk"
+          if [ -f forge_gambler.aab ]; then FILES="$FILES forge_gambler.aab"; fi
+          gh release create "$TAG" $FILES \
             --title "대장간 도박사 테스트 빌드 #${{ github.run_number }}" \
             --notes "main 브랜치 ${SHORT_SHA} 커밋에서 자동으로 만든 테스트용 APK예요. 폰에서 forge_gambler.apk를 눌러 받아 설치하세요." \
             --target "${{ github.sha }}" \

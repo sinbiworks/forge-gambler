@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 게임의 '밤 대장간 남색'(lib/ui/palette.dart의 Palette.nightDeep, 0xFF0B1026).
+         앱을 켤 때 Flutter 화면이 뜨기 전 잠깐 보이는 바탕색이다.
+         흰 바탕이면 어두운 게임 화면으로 넘어갈 때 번쩍여서 같은 색으로 맞췄다. -->
+    <color name="forge_night">#0B1026</color>
+</resources>
