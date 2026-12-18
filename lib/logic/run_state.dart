@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'charm.dart';
 import 'forge_session.dart';
 
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
@@ -45,4 +48,52 @@ class RunState {
 
   /// 지금 골드. 영업을 한 번도 열지 않았으면 0.
   int get gold => session?.gold ?? 0;
+
+  // ───────────────────────── 부적(9단계) ─────────────────────────
+
+  /// 부적 목록(charms.json). 영업 화면이 처음 열릴 때 확률표와 함께 읽는다.
+  CharmCatalog? charmCatalog;
+
+  /// 상점 진열을 정하는 난수. 테스트에서 바꿔 끼울 수 있다.
+  Random shopRandom = Random();
+
+  /// 오늘 상점에 놓인 부적과 그 날짜. 화면을 다시 열어도 같은 부적이 보이게 기억한다.
+  List<Charm> _shopOffers = const [];
+  int _shopDay = 0;
+
+  /// 오늘 부적을 이미 받았는지(지금은 하루 1장 무료. 10단계에서 골드로 사게 바뀐다).
+  bool _pickedToday = false;
+  int _pickedDay = 0;
+
+  /// 오늘 상점에 놓일 부적 3장. 이미 가진 부적은 나오지 않는다.
+  List<Charm> shopOffers() {
+    final catalog = charmCatalog;
+    if (catalog == null) return const [];
+    if (_shopDay != day) {
+      _shopDay = day;
+      _shopOffers = catalog.randomOffer(
+        shopRandom,
+        exclude: session?.charms.charms ?? const [],
+      );
+    }
+    return _shopOffers;
+  }
+
+  /// 오늘 부적을 받을 수 있는지.
+  bool get canPickCharm => !(_pickedToday && _pickedDay == day);
+
+  /// 상점의 부적 [charm]을 받는다. 칸이 다 찼으면 [replaceIndex]번 칸을 비우고 넣는다.
+  /// 받았으면 true.
+  bool pickCharm(Charm charm, {int? replaceIndex}) {
+    final s = session;
+    if (s == null || !canPickCharm) return false;
+    if (s.charms.isFull) {
+      if (replaceIndex == null) return false;
+      s.removeCharmAt(replaceIndex);
+    }
+    if (!s.addCharm(charm)) return false;
+    _pickedToday = true;
+    _pickedDay = day;
+    return true;
+  }
 }

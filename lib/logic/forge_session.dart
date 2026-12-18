@@ -15,8 +15,13 @@
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
 // - 평판(하트), 하루 1번 공짜 거절, 폐업: 13단계
-// - 일차별 손님 수·난이도: 11단계, 부적: 9~10단계, 왕실 주문: 12단계
+// - 일차별 손님 수·난이도: 11단계, 상점: 10단계, 왕실 주문: 12단계
+//
+// 부적(9단계): [charms]에 끼운 부적이 비용, 확률, 보수·위약금·팁, 타이밍 게이지,
+// 파괴 결과에 끼어든다. 효과 계산은 charm.dart의 [CharmLoadout]이 하고,
+// 이 파일은 "언제 물어볼지"만 정한다.
 
+import 'charm.dart';
 import 'customer.dart';
 import 'enhance_engine.dart';
 import 'enhance_table.dart';
@@ -104,9 +109,16 @@ class ForgeSession {
     this.startGold = defaultStartGold,
     HammerTiming? timing,
     CustomerGenerator? customers,
+    CharmLoadout? charms,
   }) : _gold = startGold,
        timing = timing ?? HammerTiming(),
-       customers = customers ?? CustomerGenerator();
+       customers = customers ?? CustomerGenerator(),
+       charms = charms ?? CharmLoadout() {
+    // 부적이 바꾸기 전의 타이밍 값을 기억해 둔다(부적을 빼면 되돌리려고).
+    _baseZones = this.timing.zones;
+    _baseComboCap = this.timing.comboCap;
+    _applyTimingCharms();
+  }
 
   /// 시작 골드 기본값.
   static const int defaultStartGold = 100;
@@ -123,6 +135,13 @@ class ForgeSession {
 
   /// 손님 생성기.
   final CustomerGenerator customers;
+
+  /// 이번 판에 끼운 부적(슬롯 5칸)과 부적 사용 횟수.
+  final CharmLoadout charms;
+
+  late final TimingZones _baseZones;
+  late final int _baseComboCap;
+  String? _lastCharmNote;
 
   int _gold;
   int _day = 0; // 0이면 아직 영업을 시작하지 않았다([startDay] 전).
@@ -163,6 +182,9 @@ class ForgeSession {
 
   /// 바로 전 망치질의 타이밍 판정. 아직 없으면 null.
   TimingResult? get lastTiming => _lastTiming;
+
+  /// 바로 전 망치질에서 부적이 한 일(예: '고양이 발바닥이 파괴를 막았어요'). 없으면 null.
+  String? get lastCharmNote => _lastCharmNote;
 
   /// 카운터 앞에서 대답을 기다리는 손님의 주문(받기 전). 없으면 null.
   Order? get offer => _offer;
@@ -219,7 +241,8 @@ class ForgeSession {
   /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
   /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
   /// 이러면 판이 실패로 끝난다(기획안에 없어서 정한 규칙, 로드맵 5단계 메모).
-  bool get isBroke => _order == null && _gold < table.stepAt(0).cost;
+  bool get isBroke =>
+      _order == null && _gold < charms.adjustCost(table.stepAt(0).cost);
 
   /// 목표 단계에 닿아서 "납품할까, 한 번 더 갈까"를 골라야 하는 순간인지.
   /// 이때 망치를 두드리면 '한 번 더'다. +10이면 더 갈 곳이 없어 납품만 된다.
@@ -227,16 +250,31 @@ class ForgeSession {
       _order != null && _hasWeapon && _level >= _order!.target;
 
   /// 지금 단계에서 납품하면 받는 골드(보수 + 넘긴 단계만큼 팁). 주문이 없으면 0.
-  int get payoutNow => _order?.payoutAt(_level) ?? 0;
+  int get payoutNow => _order == null ? 0 : charms.payoutAt(_order!, _level);
 
   /// '한 번 더'에 성공하면 받게 되는 골드(한 단계 더 올라간 뒤 납품). 주문이 없으면 0.
-  int get payoutIfOneMore => _order?.payoutAt(_level + 1) ?? 0;
+  int get payoutIfOneMore =>
+      _order == null ? 0 : charms.payoutAt(_order!, _level + 1);
+
+  /// 지금 주문(또는 기다리는 손님)의 보수·위약금·팁(부적 반영). 손님 카드에 쓴다.
+  int payOf(Order order) => charms.payFor(order);
+  int penaltyOf(Order order) => charms.penaltyFor(order);
+  int tipPerLevelOf(Order order) => charms.tipPerLevelFor(order);
+
+  /// 지금 주문이 파괴되면 실제로 무는 위약금(부적 반영, 가진 골드까지만).
+  /// 녹슨 보험증서가 남아 있으면 0(대신 골드를 받는다).
+  int get destroyPenaltyNow {
+    final order = _order;
+    if (order == null || charms.insuranceLeft > 0) return 0;
+    final p = charms.penaltyFor(order);
+    return p < _gold ? p : _gold;
+  }
 
   /// 포기하면 무는 위약금(기획안: 위약금 절반). 가진 골드까지만 낸다.
   int get giveUpPenalty {
     final order = _order;
     if (order == null) return 0;
-    final half = order.penalty ~/ 2;
+    final half = charms.penaltyFor(order) ~/ 2;
     return half < _gold ? half : _gold;
   }
 
@@ -248,7 +286,9 @@ class ForgeSession {
   Duration get gaugePeriod {
     final next = _level + 1;
     final target = _order?.target ?? next;
-    return HammerTiming.periodFor(target > next ? target : next);
+    final base = HammerTiming.periodFor(target > next ? target : next);
+    // 거인의 망치: 게이지가 느려진다(왕복 시간이 길어진다).
+    return base * charms.gaugePeriodFactor;
   }
 
   /// 열기 게이지: 성공 못 한 시도가 몇 번 이어졌는지(0~3).
@@ -259,7 +299,10 @@ class ForgeSession {
   bool get isHeatFull => engine.isHeatFull;
 
   /// 다음 한 번의 시도 비용. 최고 단계면 0(두드릴 수 없음).
-  int get nextCost => _level < table.maxLevel ? table.stepAt(_level).cost : 0;
+  /// 숯 한 줌 같은 부적이 있으면 깎인 값이다.
+  int get nextCost => _level < table.maxLevel
+      ? charms.adjustCost(table.stepAt(_level).cost)
+      : 0;
 
   /// 다음 시도에 쓰일 확률(열기 게이지 보너스 포함). 화면의 확률 막대에 쓴다.
   /// 손님 제안을 보는 중에도 보여 줘서 "받을지 말지" 고르는 데 쓰게 한다.
@@ -267,14 +310,25 @@ class ForgeSession {
   EnhanceOdds? get nextOdds {
     if (currentOrder == null) return null;
     if (!_hasWeapon || _level >= table.maxLevel) return null;
-    return engine.previewOdds(_level);
+    return _previewWith(0);
   }
+
+  /// 부적 보정(식은 물통, 주사위, 붉은 달)과 [timingBonus]를 넣은 다음 시도 확률.
+  EnhanceOdds _previewWith(int timingBonus) => engine.previewOdds(
+    _level,
+    bonus: timingBonus + charms.successBonus(_level),
+    destroyBonus: charms.destroyBonus(_level),
+  );
+
+  /// 다음 시도에 부적이 더하는 성공 보정(%p). 화면 안내에 쓴다.
+  int get charmBonusNow =>
+      canHammer || isAtDecision ? charms.successBonus(_level) : 0;
 
   /// 타이밍 보정 [bonus]%p를 더했을 때의 다음 시도 확률.
   /// 망치를 누른 직후 "내 손이 바꾼 확률"을 0.3초 보여 줄 때 쓴다.
   EnhanceOdds? oddsWithBonus(int bonus) {
     if (!_hasWeapon || _level >= table.maxLevel) return null;
-    return engine.previewOdds(_level, bonus: bonus);
+    return _previewWith(bonus);
   }
 
   /// 지금 두드릴 수 없다면 그 이유, 두드릴 수 있으면 null.
@@ -326,6 +380,8 @@ class ForgeSession {
     _level = offer.startLevel;
     _hasWeapon = true;
     _orderSpent = 0;
+    // 도박사의 주사위: 첫 시도 전에 눈을 굴려 보여 준다.
+    charms.rollDiceIfNeeded();
   }
 
   /// 기다리는 손님을 돌려보낸다. 오늘 손님이 남았으면 바로 다음 손님이 들어온다.
@@ -362,14 +418,16 @@ class ForgeSession {
   }
 
   /// 주문을 끝내고 기록을 남긴다. 보수는 더하고, 위약금은 가진 만큼만 낸다(빚은 없다).
-  void _finishOrder(OrderOutcome outcome) {
+  /// [insurancePayout]: 녹슨 보험증서로 위약금 대신 받는 골드(파괴 때만).
+  void _finishOrder(OrderOutcome outcome, {int? insurancePayout}) {
     final order = _order!;
     var change = 0;
     switch (outcome) {
       case OrderOutcome.delivered:
-        change = order.payoutAt(_level);
+        change = charms.payoutAt(order, _level);
       case OrderOutcome.destroyed:
-        change = -(order.penalty < _gold ? order.penalty : _gold);
+        final penalty = charms.penaltyFor(order);
+        change = insurancePayout ?? -(penalty < _gold ? penalty : _gold);
       case OrderOutcome.gaveUp:
         change = -giveUpPenalty;
       case OrderOutcome.rejected:
@@ -421,20 +479,99 @@ class ForgeSession {
   AttemptResult? hammer({int bonus = 0}) {
     if (!canHammer) return null;
 
-    final result = engine.attempt(_level, bonus: bonus);
-    _gold -= result.cost;
-    _orderSpent += result.cost;
+    final cost = nextCost; // 부적(숯 한 줌)으로 깎인 비용
+    final raw = engine.attempt(
+      _level,
+      bonus: bonus + charms.successBonus(_level),
+      destroyBonus: charms.destroyBonus(_level),
+    );
+    _gold -= cost;
+    _orderSpent += cost;
     _hammerCount++;
+    _lastCharmNote = null;
+
+    // 엔진이 정한 결과에 부적이 끼어든다.
+    var outcome = raw.outcome;
+    var toLevel = raw.toLevel;
+    int? insurance;
+    if (outcome == EnhanceOutcome.success && charms.rollDoubleSuccess()) {
+      // 쌍둥이 불꽃: 한 단계 더(최고 단계는 넘지 않는다).
+      if (toLevel < table.maxLevel) {
+        toLevel++;
+        _lastCharmNote = '쌍둥이 불꽃! 2단계 올랐어요';
+      }
+    } else if (outcome == EnhanceOutcome.destroy) {
+      final down = raw.fromLevel > 0 ? raw.fromLevel - 1 : 0;
+      switch (charms.rescueDestroy(_day)) {
+        case DestroyRescue.catPaw:
+          outcome = EnhanceOutcome.down;
+          toLevel = down;
+          _lastCharmNote = '고양이 발바닥이 파괴를 하락으로 바꿨어요';
+        case DestroyRescue.phoenix:
+          outcome = EnhanceOutcome.down;
+          toLevel = down;
+          _lastCharmNote = '불사조의 재! 무기가 +$down으로 되살아났어요';
+        case DestroyRescue.none:
+          insurance = charms.takeDestroyPayout();
+          if (insurance != null) {
+            _lastCharmNote = '녹슨 보험증서: 위약금 대신 $insurance골드를 받았어요';
+          }
+      }
+    }
+    charms.afterAttempt(success: outcome == EnhanceOutcome.success);
+
+    final result = AttemptResult(
+      fromLevel: raw.fromLevel,
+      toLevel: toLevel,
+      outcome: outcome,
+      odds: raw.odds,
+      cost: cost,
+      heatBonusUsed: raw.heatBonusUsed,
+      roll: raw.roll,
+    );
 
     if (result.isDestroyed) {
       _hasWeapon = false;
-      _finishOrder(OrderOutcome.destroyed);
+      _finishOrder(OrderOutcome.destroyed, insurancePayout: insurance);
     } else {
       _level = result.toLevel;
       if (_level > _bestLevel) _bestLevel = _level;
+      // 도박사의 주사위: 다음 시도 눈을 미리 굴려 둔다(계속 두드릴지 고르게).
+      if (_order != null && _level < table.maxLevel) charms.rollDiceIfNeeded();
     }
 
     _lastResult = result;
     return result;
+  }
+
+  // ───────────────────────── 부적 ─────────────────────────
+
+  /// 부적을 빈 칸에 끼운다. 칸이 다 찼거나 이미 가진 부적이면 false.
+  bool addCharm(Charm charm) {
+    final ok = charms.add(charm);
+    if (ok) _afterCharmsChanged();
+    return ok;
+  }
+
+  /// [index]번 칸의 부적을 뺀다.
+  Charm removeCharmAt(int index) {
+    final removed = charms.removeAt(index);
+    _afterCharmsChanged();
+    return removed;
+  }
+
+  void _afterCharmsChanged() {
+    _applyTimingCharms();
+    if (_order != null && canHammer) charms.rollDiceIfNeeded();
+  }
+
+  /// 타이밍에 닿는 부적(정 맞은 모루, 대장장이의 혼)을 게이지 규칙에 반영한다.
+  void _applyTimingCharms() {
+    final factor = charms.perfectWidthFactor;
+    timing.zones = factor == 1
+        ? _baseZones
+        : _baseZones.withPerfectScaled(factor);
+    // 상한을 없앤다는 것은 사실상 아주 큰 수로 둔다는 뜻이다.
+    timing.comboCap = charms.comboUncapped ? 1 << 20 : _baseComboCap;
   }
 }

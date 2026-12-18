@@ -86,6 +86,37 @@ class EnhanceOdds {
     );
   }
 
+  /// 파괴 확률을 [bonus]%p만큼 올린 새 확률(붉은 달 같은 부적).
+  ///
+  /// 늘어난 파괴만큼 유지 → 하락 → 성공 순서로 깎는다. 성공은 마지막에 깎아서
+  /// "성공도 오르고 파괴도 오르는" 도박 부적이 성공 보너스를 되도록 지키게 했다.
+  EnhanceOdds withDestroyBonus(int bonus) {
+    if (bonus <= 0) return this;
+    var remaining = bonus;
+    var newKeep = keep;
+    var newDown = down;
+    var newSuccess = success;
+
+    final fromKeep = remaining < newKeep ? remaining : newKeep;
+    newKeep -= fromKeep;
+    remaining -= fromKeep;
+
+    final fromDown = remaining < newDown ? remaining : newDown;
+    newDown -= fromDown;
+    remaining -= fromDown;
+
+    final fromSuccess = remaining < newSuccess ? remaining : newSuccess;
+    newSuccess -= fromSuccess;
+    remaining -= fromSuccess;
+
+    return EnhanceOdds(
+      success: newSuccess,
+      keep: newKeep,
+      down: newDown,
+      destroy: destroy + bonus - remaining,
+    );
+  }
+
   @override
   String toString() => '성공 $success% · 유지 $keep% · 하락 $down% · 파괴 $destroy%';
 

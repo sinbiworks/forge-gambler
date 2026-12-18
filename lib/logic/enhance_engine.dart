@@ -94,17 +94,21 @@ class EnhanceEngine {
   /// 화면의 확률 막대에 그대로 보여 주면 된다.
   /// [bonus]는 망치 타이밍, 부적 등 성공 확률 보정의 합(%p)이다. 음수도 된다.
   /// 열기 게이지 보너스는 엔진이 알아서 더한다.
-  EnhanceOdds previewOdds(int level, {int bonus = 0}) {
+  /// [destroyBonus]는 파괴 확률을 올리는 부적(붉은 달)의 값(%p)이다.
+  /// 성공 보정을 먼저 넣고(파괴부터 깎임), 그다음 파괴를 올린다.
+  EnhanceOdds previewOdds(int level, {int bonus = 0, int destroyBonus = 0}) {
     final base = table.stepAt(level).odds;
     final heat = isHeatFull ? table.heatBonus : 0;
-    return base.withSuccessBonus(bonus + heat, maxSuccess: table.maxSuccess);
+    return base
+        .withSuccessBonus(bonus + heat, maxSuccess: table.maxSuccess)
+        .withDestroyBonus(destroyBonus);
   }
 
   /// [level]의 무기를 한 번 두드린다.
-  AttemptResult attempt(int level, {int bonus = 0}) {
+  AttemptResult attempt(int level, {int bonus = 0, int destroyBonus = 0}) {
     final step = table.stepAt(level);
     final heatUsed = isHeatFull;
-    final odds = previewOdds(level, bonus: bonus);
+    final odds = previewOdds(level, bonus: bonus, destroyBonus: destroyBonus);
 
     // 0~99 중 하나를 뽑아, 확률 구간에 따라 결과를 정한다.
     // 예) 성공 55, 유지 20, 하락 20, 파괴 5 →

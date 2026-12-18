@@ -91,7 +91,10 @@ class CustomerPortraitPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final map = _map;
-    final px = (size.shortestSide / map.length).floorToDouble().clamp(1.0, 20.0);
+    final px = (size.shortestSide / map.length).floorToDouble().clamp(
+      1.0,
+      20.0,
+    );
     final left = (size.width - px * map.first.length) / 2;
     final top = (size.height - px * map.length) / 2;
     final paint = Paint();
@@ -129,7 +132,10 @@ class CustomerPortrait extends StatelessWidget {
       color: Palette.stone,
       alignment: Alignment.center,
       child: k == null
-          ? const Text('?', style: TextStyle(fontSize: 22, color: Palette.textDim))
+          ? const Text(
+              '?',
+              style: TextStyle(fontSize: 22, color: Palette.textDim),
+            )
           : CustomPaint(
               painter: CustomerPortraitPainter(k),
               size: Size.square(size),

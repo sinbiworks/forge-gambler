@@ -177,7 +177,8 @@ class _DayRecords extends StatelessWidget {
   /// 무슨 일이 있었는지 짧게. 예) "+6 납품", "+5에서 파괴", "포기", "거절".
   static String _what(OrderRecord r) => switch (r.outcome) {
     OrderOutcome.delivered => '+${r.level} 납품',
-    OrderOutcome.destroyed => '+${r.level}에서 파괴',
+    OrderOutcome.destroyed =>
+      r.goldChange > 0 ? '+${r.level}에서 파괴(보험)' : '+${r.level}에서 파괴',
     OrderOutcome.gaveUp => '포기',
     OrderOutcome.rejected => '거절',
   };

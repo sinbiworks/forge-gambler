@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../audio/sound_board.dart';
 import '../data/table_loader.dart';
+import '../logic/charm.dart';
 import '../logic/enhance_engine.dart';
 import '../logic/enhance_table.dart';
 import '../logic/forge_session.dart';
@@ -15,6 +16,7 @@ import '../logic/weapon.dart';
 import '../nav/routes.dart';
 import '../settings/app_settings.dart';
 import 'anvil_painter.dart';
+import 'charm_badge.dart';
 import 'customer_portrait.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
@@ -39,7 +41,7 @@ GaugeClock _stopwatchClock() {
 /// 2. 손님 카드: 얼굴, 이름, 무기와 목표 단계, 보수·위약금·팁
 /// 3. 가운데: 모루 위 무기, 큰 단계 숫자, 결과 문구, 확률 막대, 열기 게이지
 /// 4. 아래쪽: 타이밍 게이지와 화면 폭 절반 크기의 망치 버튼
-/// 5. 맨 아래 줄: 부적 슬롯 5칸 (부적은 8단계에서)
+/// 5. 맨 아래 줄: 부적 슬롯 5칸(끼운 부적, 길게 누르면 설명)과 그 위 부적 보정 한 줄
 ///
 /// 화면은 그리기만 하고, 규칙은 모두 [ForgeSession]이 처리한다.
 class ForgeScreen extends StatefulWidget {
@@ -82,8 +84,13 @@ class _ForgeScreenState extends State<ForgeScreen> {
   Future<void> _load() async {
     try {
       final table = await loadEnhanceTable();
+      final catalog = await loadCharmCatalog();
       if (!mounted) return;
-      final session = ForgeSession(EnhanceEngine(table))..startDay(_run.day);
+      _run.charmCatalog = catalog;
+      final session = ForgeSession(
+        EnhanceEngine(table),
+        charms: CharmLoadout(slots: catalog.slots),
+      )..startDay(_run.day);
       _run.session = session;
       setState(() => _session = session);
     } catch (e) {
@@ -398,16 +405,17 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     _syncGauge();
   }
 
-  void _onCharmSlotLongPress() {
+  /// 부적 칸을 길게 누르면 설명을 띄운다(기획안: 길게 누르면 설명).
+  void _onCharmSlotLongPress(Charm? charm) {
+    final text = charm == null
+        ? '빈 부적 칸이에요. 하루 영업이 끝나면 부적 상점에서 부적을 받을 수 있어요.'
+        : '${charm.name} (${charm.rarity.label}): ${charm.text}';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
+        SnackBar(
           backgroundColor: Palette.night,
-          content: Text(
-            '빈 부적 칸이에요. 부적은 하루 영업이 끝나면 상점에서 살 수 있어요(준비 중).',
-            style: TextStyle(color: Palette.text),
-          ),
+          content: Text(text, style: const TextStyle(color: Palette.text)),
         ),
       );
   }
@@ -461,8 +469,14 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 _buildTimingGauge(),
                 const SizedBox(height: 8),
                 _buildActionButton(constraints.maxWidth),
-                const SizedBox(height: 12),
-                _CharmSlots(onLongPress: _onCharmSlotLongPress),
+                const SizedBox(height: 6),
+                _CharmHint(session: _s),
+                const SizedBox(height: 4),
+                _CharmSlots(
+                  charms: _s.charms.charms,
+                  slots: _s.charms.slots,
+                  onLongPress: _onCharmSlotLongPress,
+                ),
               ],
             ),
           ),
@@ -640,7 +654,10 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       } else if (block == HammerBlock.notEnoughGold) {
         moreSub = '골드가 모자라요';
       } else {
-        moreSub = '팁 +$tip · 깨지면 -${order.penalty}';
+        final loss = _s.charms.insuranceLeft > 0
+            ? '깨지면 보험'
+            : '깨지면 -${_s.penaltyOf(order)}';
+        moreSub = '팁 +$tip · $loss';
       }
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -934,7 +951,8 @@ class _CustomerCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '보수 ${shown.pay} · 위약금 ${shown.penalty} · 팁 ${shown.tipPerLevel}/단계',
+                        // 부적(단골 장부, 사채업자의 도장, 황금 집게)이 바꾼 값을 보여 준다.
+                        '보수 ${session.payOf(shown)} · 위약금 ${session.penaltyOf(shown)} · 팁 ${session.tipPerLevelOf(shown)}/단계',
                         key: const ValueKey('order-terms'),
                         style: dim,
                       ),
@@ -1004,7 +1022,9 @@ class _ResultLine extends StatelessWidget {
           '납품! +${record.level} ${weaponDisplayName(record.order.weapon, record.level)}, 보수 +${record.goldChange}골드$tip';
       color = Palette.success;
     } else if (justFinished && record.outcome == OrderOutcome.destroyed) {
-      text = '파괴! 위약금 ${-record.goldChange}골드를 물었어요';
+      text = record.goldChange > 0
+          ? '파괴! 녹슨 보험증서로 ${record.goldChange}골드를 받았어요'
+          : '파괴! 위약금 ${-record.goldChange}골드를 물었어요';
       color = Palette.destroy;
     } else if (justFinished && record.outcome == OrderOutcome.gaveUp) {
       text = '무기를 돌려줬어요. 위약금 ${-record.goldChange}골드';
@@ -1040,6 +1060,12 @@ class _ResultLine extends StatelessWidget {
       if (r.heatBonusUsed) {
         text += ' (열기 +${session.table.heatBonus}%p)';
       }
+      // 부적이 결과를 바꿨으면(쌍둥이 불꽃, 고양이 발바닥, 불사조의 재) 그 말을 보여 준다.
+      final note = session.lastCharmNote;
+      if (note != null) {
+        text = note;
+        color = Palette.glowGold;
+      }
     }
 
     return SizedBox(
@@ -1048,6 +1074,8 @@ class _ResultLine extends StatelessWidget {
         text,
         key: const ValueKey('result'),
         style: TextStyle(fontSize: 15, color: color),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -1165,34 +1193,66 @@ class _HeatGauge extends StatelessWidget {
   }
 }
 
-/// 맨 아래 부적 슬롯 5칸. 지금은 모두 비어 있다. 길게 누르면 설명.
+/// 다음 시도에 부적이 더하는 보정 한 줄(주사위 눈, 식은 물통, 붉은 달).
+/// 보정이 없어도 같은 높이를 차지해서, 글이 생겼다 사라질 때 화면이 들썩이지 않는다.
+class _CharmHint extends StatelessWidget {
+  const _CharmHint({required this.session});
+
+  final ForgeSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <String>[];
+    final level = session.level;
+    final active = session.order != null && session.hasWeapon;
+    if (active && level < session.table.maxLevel) {
+      final charms = session.charms;
+      final dice = charms.dice;
+      if (dice != null) parts.add('주사위 ${dice >= 0 ? '+' : ''}$dice%p');
+      if (charms.coolBonus > 0) parts.add('식은 물통 +${charms.coolBonus}%p');
+      final (moonSuccess, moonDestroy) = charms.highTargetBonus(level + 1);
+      if (moonSuccess > 0 || moonDestroy > 0) {
+        parts.add('붉은 달 성공 +$moonSuccess%p · 파괴 +$moonDestroy%p');
+      }
+    }
+    return SizedBox(
+      height: 16,
+      child: Text(
+        parts.join('  ·  '),
+        key: const ValueKey('charm-hint'),
+        style: const TextStyle(fontSize: 12, color: Palette.glowPurple),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+/// 맨 아래 부적 슬롯 5칸. 끼운 부적은 왼쪽부터 채워진다. 길게 누르면 설명.
 class _CharmSlots extends StatelessWidget {
-  const _CharmSlots({required this.onLongPress});
+  const _CharmSlots({
+    required this.charms,
+    required this.slots,
+    required this.onLongPress,
+  });
 
-  final VoidCallback onLongPress;
-
-  static const int slotCount = 5; // 기획안: 부적 슬롯 5칸으로 시작
+  final List<Charm> charms;
+  final int slots;
+  final void Function(Charm? charm) onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        for (var i = 0; i < slotCount; i++)
+        for (var i = 0; i < slots; i++)
           GestureDetector(
-            onLongPress: onLongPress,
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Palette.night,
-                border: Border.all(color: Palette.stone, width: 2),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                '+',
-                style: TextStyle(fontSize: 18, color: Palette.stoneLight),
-              ),
+            key: ValueKey('charm-slot-$i'),
+            onLongPress: () =>
+                onLongPress(i < charms.length ? charms[i] : null),
+            child: CharmBadge(
+              charm: i < charms.length ? charms[i] : null,
+              size: 52,
             ),
           ),
       ],

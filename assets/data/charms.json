@@ -1,0 +1,129 @@
+{
+  "_설명": "부적 카드 15장. 기획안 '부적 목록 (MVP 15장)' 그대로. 부적 하나는 효과(effects) 목록으로 정의한다. 효과 종류(type)는 lib/logic/charm.dart의 CharmEffectType에 있는 것만 쓸 수 있고, 이미 있는 종류를 조합하면 코드를 고치지 않고 새 부적을 더할 수 있다. glyph는 슬롯에 그리는 한 글자, rarity는 common(일반)·rare(희귀)·legendary(전설).",
+  "slots": 5,
+  "charms": [
+    {
+      "id": "charcoal",
+      "name": "숯 한 줌",
+      "glyph": "숯",
+      "rarity": "common",
+      "text": "망치질 비용 -1골드 (최소 1골드)",
+      "effects": [{ "type": "costDelta", "value": -1, "min": 1 }]
+    },
+    {
+      "id": "true_anvil",
+      "name": "정 맞은 모루",
+      "glyph": "모",
+      "rarity": "common",
+      "text": "퍼펙트 판정 폭이 50% 넓어져요",
+      "effects": [{ "type": "perfectWidth", "percent": 50 }]
+    },
+    {
+      "id": "cat_paw",
+      "name": "고양이 발바닥",
+      "glyph": "발",
+      "rarity": "common",
+      "text": "하루 첫 파괴를 하락으로 바꿔요",
+      "effects": [{ "type": "destroyToDown", "perDay": 1 }]
+    },
+    {
+      "id": "regular_ledger",
+      "name": "단골 장부",
+      "glyph": "장",
+      "rarity": "common",
+      "text": "동네 주민 보수 +50%",
+      "effects": [{ "type": "payPercent", "percent": 50, "customer": "villager" }]
+    },
+    {
+      "id": "cold_bucket",
+      "name": "식은 물통",
+      "glyph": "물",
+      "rarity": "common",
+      "text": "실패가 2번 이어지면 다음 시도 성공 +6%p",
+      "effects": [{ "type": "failStreakBonus", "streak": 2, "bonus": 6 }]
+    },
+    {
+      "id": "loan_stamp",
+      "name": "사채업자의 도장",
+      "glyph": "인",
+      "rarity": "rare",
+      "text": "위약금 -50%, 대신 모든 보수 -10%",
+      "effects": [
+        { "type": "penaltyPercent", "percent": -50 },
+        { "type": "payPercent", "percent": -10 }
+      ]
+    },
+    {
+      "id": "twin_flame",
+      "name": "쌍둥이 불꽃",
+      "glyph": "쌍",
+      "rarity": "rare",
+      "text": "성공할 때 10% 확률로 2단계 올라요",
+      "effects": [{ "type": "doubleSuccess", "chance": 10 }]
+    },
+    {
+      "id": "gambler_dice",
+      "name": "도박사의 주사위",
+      "glyph": "주",
+      "rarity": "rare",
+      "text": "시도 전에 주사위를 굴려 성공 -10~+10%p. 눈을 보고 두드릴지 정해요",
+      "effects": [{ "type": "dice", "min": -10, "max": 10 }]
+    },
+    {
+      "id": "precise_scale",
+      "name": "정밀 저울",
+      "glyph": "저",
+      "rarity": "rare",
+      "text": "수집가 주문의 '정확히' 조건이 ±1단계까지 괜찮아요",
+      "effects": [{ "type": "exactTolerance", "levels": 1 }]
+    },
+    {
+      "id": "rusty_insurance",
+      "name": "녹슨 보험증서",
+      "glyph": "증",
+      "rarity": "rare",
+      "text": "파괴되면 위약금 대신 50골드를 받아요 (판당 2번)",
+      "effects": [{ "type": "destroyPayout", "gold": 50, "perRun": 2 }]
+    },
+    {
+      "id": "giant_hammer",
+      "name": "거인의 망치",
+      "glyph": "거",
+      "rarity": "rare",
+      "text": "타이밍 게이지가 20% 느려져요",
+      "effects": [{ "type": "gaugeSlow", "percent": 20 }]
+    },
+    {
+      "id": "red_moon",
+      "name": "붉은 달",
+      "glyph": "달",
+      "rarity": "legendary",
+      "text": "+7 이상을 노리는 시도에서 성공 +10%p, 파괴 +5%p",
+      "effects": [{ "type": "highTargetGamble", "fromTarget": 7, "success": 10, "destroy": 5 }]
+    },
+    {
+      "id": "golden_tongs",
+      "name": "황금 집게",
+      "glyph": "집",
+      "rarity": "legendary",
+      "text": "목표를 넘긴 단계의 팁이 2배",
+      "effects": [{ "type": "tipMultiplier", "factor": 2 }]
+    },
+    {
+      "id": "smith_soul",
+      "name": "대장장이의 혼",
+      "glyph": "혼",
+      "rarity": "legendary",
+      "text": "퍼펙트 연속 보너스 상한이 없어져요",
+      "effects": [{ "type": "comboUncapped" }]
+    },
+    {
+      "id": "phoenix_ash",
+      "name": "불사조의 재",
+      "glyph": "재",
+      "rarity": "legendary",
+      "text": "판당 1번, 파괴된 무기를 한 단계 아래로 되살려요",
+      "effects": [{ "type": "revive", "perRun": 1 }]
+    }
+  ]
+}
