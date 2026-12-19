@@ -1,4 +1,5 @@
-// 부적 화면 테스트: 영업 화면 아래 부적 슬롯(9단계), 부적 상점에서 사고팔기(10단계).
+// 부적 화면 테스트: 영업 화면 아래 부적 슬롯(9단계), 부적 상점에서 사고팔기(10단계),
+// 떠돌이 상인의 부적 강화(11단계).
 
 import 'dart:convert';
 import 'dart:io';
@@ -15,6 +16,7 @@ import 'package:forge_gambler/logic/run_state.dart';
 import 'package:forge_gambler/ui/charm_badge.dart';
 import 'package:forge_gambler/ui/charm_sprites.dart';
 import 'package:forge_gambler/ui/forge_screen.dart';
+import 'package:forge_gambler/ui/screens/merchant_screen.dart';
 import 'package:forge_gambler/ui/screens/shop_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -155,5 +157,67 @@ void main() {
     expect(session.charms.has('gambler_dice'), isTrue);
     expect(session.charms.charms, hasLength(5));
     expect(find.text('가진 골드 55'), findsOneWidget);
+  });
+
+  testWidgets('떠돌이 상인: 가진 부적을 강화하면 금빛 + 표시가 붙고 상인은 떠난다', (tester) async {
+    phoneSize(tester);
+    // 전설 부적의 반짝임을 멈춰야 pumpAndSettle이 끝난다.
+    CharmBadge.shimmer = false;
+    addTearDown(() => CharmBadge.shimmer = true);
+    final run = RunState()
+      ..charmCatalog = catalog
+      ..session = newSession()
+      ..day = 3;
+    run.session!
+      ..addCharm(catalog.byId('oiled_whetstone')!)
+      ..addCharm(catalog.byId('thick_gloves')!);
+    await tester.pumpWidget(MaterialApp(home: MerchantScreen(run: run)));
+    await tester.pumpAndSettle();
+
+    // 두 선택지가 보인다. 수치 없는 굵은 장갑은 강화 버튼이 꺼져 있다.
+    expect(find.text('1. 전설 부적 받기'), findsOneWidget);
+    expect(find.text('2. 부적 강화'), findsOneWidget);
+    expect(find.text('→ 주문마다 첫 망치질 성공 +8%p'), findsOneWidget);
+    expect(find.text('수치가 없는 부적이라 강화할 수 없어요'), findsOneWidget);
+    final gloves = tester.widget<TextButton>(
+      find.byKey(const ValueKey('empower-1')),
+    );
+    expect(gloves.onPressed, isNull);
+    expect(find.byKey(const ValueKey('charm-empowered-mark')), findsNothing);
+
+    // 강화 → 확인 창에서 '그만두기'를 누르면 아무 일도 없다.
+    await tester.ensureVisible(find.byKey(const ValueKey('empower-0')));
+    await tester.tap(find.byKey(const ValueKey('empower-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('기름 먹인 숫돌을 강화할까요?'), findsOneWidget);
+    await tester.tap(find.text('그만두기'));
+    await tester.pumpAndSettle();
+    expect(run.session!.charms.charms.first.empowered, isFalse);
+    expect(run.merchantHere, isTrue);
+
+    // 다시 눌러 '강화하기'.
+    await tester.ensureVisible(find.byKey(const ValueKey('empower-0')));
+    await tester.tap(find.byKey(const ValueKey('empower-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('empower-confirm')));
+    await tester.pumpAndSettle();
+
+    final owned = run.session!.charms.charms.first;
+    expect(owned.empowered, isTrue);
+    expect(owned.text, '주문마다 첫 망치질 성공 +8%p');
+    expect(run.reputation, RunState.startReputation, reason: '강화는 공짜');
+    expect(run.merchantHere, isFalse);
+    expect(find.text('기름 먹인 숫돌을 강화했어요 (효과 1.5배)'), findsOneWidget);
+    // 상인이 떠나면 선택지는 사라진다.
+    expect(find.text('2. 부적 강화'), findsNothing);
+
+    // 강화한 부적 칸에는 금빛 + 표시가 붙는다.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: CharmBadge(charm: owned, size: 52)),
+      ),
+    );
+    expect(find.byKey(const ValueKey('charm-empowered-mark')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^기름 먹인 숫돌 \(일반, 강화\)')), findsOneWidget);
   });
 }

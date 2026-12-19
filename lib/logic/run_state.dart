@@ -109,8 +109,11 @@ class RunState {
   //
   // 기획안: "3일차 영업이 끝나면 떠돌이 상인 이벤트(부적 하나를 강화하거나,
   // 평판 1을 내고 전설 부적 1장을 고른다)".
-  // 지금은 둘째 선택지(평판 1 → 전설 부적 1장)만 있다. 부적 '강화'는 기획안에
-  // 강화된 효과가 정해져 있지 않아서, 40종의 강화 효과를 정한 뒤에 더한다(로드맵 11단계 메모).
+  // 두 선택지 중 하나만 고른다. 어느 쪽을 고르든 상인은 떠난다.
+  //   1. 평판 하트 1개를 내고 전설 부적 1장 받기([takeFromMerchant])
+  //   2. 가진 부적 하나를 공짜로 강화하기([empowerAtMerchant]): 이로운 수치 1.5배.
+  //      기획안대로 값은 따로 없고, 전설 부적을 못 받는 것이 대가다.
+  //      평판이 하트 1개여도 강화는 할 수 있다(하트를 내지 않으니까).
 
   /// 상인이 늘어놓는 전설 부적 수.
   static const int merchantOfferCount = 3;
@@ -174,6 +177,30 @@ class RunState {
     return MerchantResult.ok;
   }
 
+  /// 상인에게 [index]번 칸의 부적을 강화받을 수 있는지. 받을 수 없으면 그 까닭.
+  MerchantResult canEmpowerAtMerchant(int index) {
+    if (!merchantHere) return MerchantResult.gone;
+    final s = session;
+    if (s == null) return MerchantResult.gone;
+    final owned = s.charms.charms;
+    if (owned.isEmpty) return MerchantResult.noCharm;
+    if (index < 0 || index >= owned.length) return MerchantResult.noCharm;
+    final charm = owned[index];
+    if (charm.empowered) return MerchantResult.alreadyEmpowered;
+    if (!charm.canEmpower) return MerchantResult.cannotEmpower;
+    return MerchantResult.ok;
+  }
+
+  /// 상인에게 [index]번 칸의 부적을 강화받는다(평판·골드는 들지 않는다).
+  /// 강화하면 상인은 떠난다(전설 부적은 더 받을 수 없다).
+  MerchantResult empowerAtMerchant(int index) {
+    final check = canEmpowerAtMerchant(index);
+    if (check != MerchantResult.ok) return check;
+    if (!session!.empowerCharmAt(index)) return MerchantResult.cannotEmpower;
+    leaveMerchant();
+    return MerchantResult.ok;
+  }
+
   /// 상인을 그냥 보낸다(또는 부적을 받은 뒤 상인이 떠난다).
   void leaveMerchant() => _merchantDone.add(day);
 
@@ -229,13 +256,16 @@ class RunState {
   int? sellCharm(int index) => shop?.sell(session, index);
 }
 
-/// 떠돌이 상인에게 부적을 받을 때의 결과.
+/// 떠돌이 상인에게 부적을 받거나 강화받을 때의 결과.
 enum MerchantResult {
   ok('받았어요'),
   gone('상인이 떠났어요'),
   notOffered('상인이 가진 부적이 아니에요'),
   lowReputation('평판이 하트 1개라 받을 수 없어요'),
-  needReplace('칸이 꽉 찼어요. 버릴 부적을 골라 주세요');
+  needReplace('칸이 꽉 찼어요. 버릴 부적을 골라 주세요'),
+  noCharm('강화할 부적이 없어요'),
+  alreadyEmpowered('이미 강화한 부적이에요'),
+  cannotEmpower('수치가 없는 부적이라 강화할 수 없어요');
 
   const MerchantResult(this.message);
 

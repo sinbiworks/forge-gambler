@@ -85,7 +85,7 @@ class CharmBadge extends StatelessWidget {
     }
 
     return Semantics(
-      label: '${c.name} (${c.rarity.label})',
+      label: '${c.name} (${c.rarity.label}${c.empowered ? ', 강화' : ''})',
       child: Container(
         width: size,
         height: size,
@@ -102,6 +102,8 @@ class CharmBadge extends StatelessWidget {
             if (c.rarity == CharmRarity.epic) ..._corners(rim, bottom: false),
             if (c.rarity == CharmRarity.legendary)
               ..._corners(rim, bottom: true),
+            // 떠돌이 상인에게 강화받은 부적: 아래 가운데에 금빛 '+' 표시.
+            if (c.empowered) _EmpoweredMark(size: size),
           ],
         ),
       ),
@@ -240,6 +242,41 @@ class _ShimmerState extends State<_Shimmer>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 강화한 부적 표시: 칸 아래 가운데의 작은 금빛 '+' 딱지(이미지 없이 코드로 그린다).
+class _EmpoweredMark extends StatelessWidget {
+  const _EmpoweredMark({required this.size});
+
+  /// 부적 칸 크기. 딱지 크기를 이에 맞춘다.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = math.max(10.0, size * 0.3);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        key: const ValueKey('charm-empowered-mark'),
+        width: side,
+        height: side,
+        decoration: BoxDecoration(
+          color: Palette.nightDeep,
+          border: Border.all(color: Palette.glowGold, width: 1.2),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '+',
+          style: TextStyle(
+            fontSize: side * 0.8,
+            height: 1,
+            fontWeight: FontWeight.w900,
+            color: Palette.glowGold,
+          ),
+        ),
       ),
     );
   }

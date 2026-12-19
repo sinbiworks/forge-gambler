@@ -1,5 +1,5 @@
 {
-  "_설명": "부적 카드 40장(10-1단계: 기존 15장 + 새 25장, docs/CHARMS.md 2절). 부적 하나는 효과(effects) 목록으로 정의한다. 효과 종류(type)는 lib/logic/charm.dart의 CharmEffectType에 있는 것만 쓸 수 있고, 이미 있는 종류를 조합하면 코드를 고치지 않고 새 부적을 더할 수 있다. glyph는 그림이 없을 때 대신 그리는 한 글자, rarity는 common(일반)·rare(희귀)·epic(에픽)·legendary(전설). locked가 true인 부적은 명성으로 해금(16단계)하기 전까지 상점에 나오지 않는다.",
+  "_설명": "부적 카드 40장(10-1단계: 기존 15장 + 새 25장, docs/CHARMS.md 2절). 부적 하나는 효과(effects) 목록으로 정의한다. 효과 종류(type)는 lib/logic/charm.dart의 CharmEffectType에 있는 것만 쓸 수 있고, 이미 있는 종류를 조합하면 코드를 고치지 않고 새 부적을 더할 수 있다. glyph는 그림이 없을 때 대신 그리는 한 글자, rarity는 common(일반)·rare(희귀)·epic(에픽)·legendary(전설). locked가 true인 부적은 명성으로 해금(16단계)하기 전까지 상점에 나오지 않는다. empoweredText는 떠돌이 상인에게 강화받은 뒤의 설명이다(이로운 수치 1.5배, docs/CHARMS.md 7절). 수치가 없어 강화할 수 없는 부적은 이 값이 없다.",
   "slots": 5,
   "charms": [
     {
@@ -8,6 +8,7 @@
       "glyph": "숯",
       "rarity": "common",
       "text": "망치질 비용 -1골드 (최소 1골드)",
+      "empoweredText": "망치질 비용 -2골드 (최소 1골드)",
       "effects": [
         {
           "type": "costDelta",
@@ -22,6 +23,7 @@
       "glyph": "모",
       "rarity": "common",
       "text": "퍼펙트 판정 폭이 50% 넓어져요",
+      "empoweredText": "퍼펙트 판정 폭이 75% 넓어져요",
       "effects": [
         {
           "type": "perfectWidth",
@@ -35,6 +37,7 @@
       "glyph": "발",
       "rarity": "common",
       "text": "하루 첫 파괴를 하락으로 바꿔요",
+      "empoweredText": "하루 2번까지 파괴를 하락으로 바꿔요",
       "effects": [
         {
           "type": "destroyToDown",
@@ -48,6 +51,7 @@
       "glyph": "장",
       "rarity": "common",
       "text": "동네 주민 보수 +50%",
+      "empoweredText": "동네 주민 보수 +75%",
       "effects": [
         {
           "type": "payPercent",
@@ -62,6 +66,7 @@
       "glyph": "물",
       "rarity": "common",
       "text": "실패가 2번 이어지면 다음 시도 성공 +6%p",
+      "empoweredText": "실패가 2번 이어지면 다음 시도 성공 +9%p",
       "effects": [
         {
           "type": "failStreakBonus",
@@ -76,6 +81,7 @@
       "glyph": "인",
       "rarity": "rare",
       "text": "위약금 -50%, 대신 모든 보수 -10%",
+      "empoweredText": "위약금 -75%, 대신 모든 보수 -10%",
       "effects": [
         {
           "type": "penaltyPercent",
@@ -93,6 +99,7 @@
       "glyph": "쌍",
       "rarity": "epic",
       "text": "성공할 때 10% 확률로 2단계 올라요",
+      "empoweredText": "성공할 때 15% 확률로 2단계 올라요",
       "effects": [
         {
           "type": "doubleSuccess",
@@ -106,6 +113,7 @@
       "glyph": "주",
       "rarity": "rare",
       "text": "시도 전에 주사위를 굴려 성공 -10~+10%p. 눈을 보고 두드릴지 정해요",
+      "empoweredText": "시도 전에 주사위를 굴려 성공 -10~+15%p. 눈을 보고 두드릴지 정해요",
       "effects": [
         {
           "type": "dice",
@@ -120,6 +128,7 @@
       "glyph": "저",
       "rarity": "rare",
       "text": "수집가 주문의 '정확히' 조건이 ±1단계까지 괜찮아요",
+      "empoweredText": "수집가 주문의 '정확히' 조건이 ±2단계까지 괜찮아요",
       "effects": [
         {
           "type": "exactTolerance",
@@ -133,6 +142,7 @@
       "glyph": "증",
       "rarity": "epic",
       "text": "파괴되면 위약금 대신 50골드를 받아요 (판당 2번)",
+      "empoweredText": "파괴되면 위약금 대신 75골드를 받아요 (판당 3번)",
       "effects": [
         {
           "type": "destroyPayout",
@@ -147,6 +157,7 @@
       "glyph": "거",
       "rarity": "rare",
       "text": "타이밍 게이지가 20% 느려져요",
+      "empoweredText": "타이밍 게이지가 30% 느려져요",
       "effects": [
         {
           "type": "gaugeSlow",
@@ -160,6 +171,7 @@
       "glyph": "달",
       "rarity": "epic",
       "text": "+7 이상을 노리는 시도에서 성공 +10%p, 파괴 +5%p",
+      "empoweredText": "+7 이상을 노리는 시도에서 성공 +15%p, 파괴 +5%p",
       "effects": [
         {
           "type": "highTargetGamble",
@@ -175,6 +187,7 @@
       "glyph": "집",
       "rarity": "epic",
       "text": "목표를 넘긴 단계의 팁이 2배",
+      "empoweredText": "목표를 넘긴 단계의 팁이 3배",
       "effects": [
         {
           "type": "tipMultiplier",
@@ -200,6 +213,7 @@
       "glyph": "재",
       "rarity": "legendary",
       "text": "판당 1번, 파괴된 무기를 한 단계 아래로 되살려요",
+      "empoweredText": "판당 2번, 파괴된 무기를 한 단계 아래로 되살려요",
       "effects": [
         {
           "type": "revive",
@@ -214,6 +228,7 @@
       "rarity": "common",
       "locked": true,
       "text": "주문마다 첫 망치질 성공 +5%p",
+      "empoweredText": "주문마다 첫 망치질 성공 +8%p",
       "effects": [
         {
           "type": "firstHitBonus",
@@ -241,6 +256,7 @@
       "rarity": "common",
       "locked": true,
       "text": "유지가 나오면 다음 시도 성공 +3%p (쌓이지 않아요)",
+      "empoweredText": "유지가 나오면 다음 시도 성공 +5%p (쌓이지 않아요)",
       "effects": [
         {
           "type": "afterHoldBonus",
@@ -255,6 +271,7 @@
       "rarity": "common",
       "locked": true,
       "text": "모험가 보수 +40%",
+      "empoweredText": "모험가 보수 +60%",
       "effects": [
         {
           "type": "payPercent",
@@ -270,6 +287,7 @@
       "rarity": "common",
       "locked": true,
       "text": "기사 보수 +30%",
+      "empoweredText": "기사 보수 +45%",
       "effects": [
         {
           "type": "payPercent",
@@ -298,6 +316,7 @@
       "rarity": "common",
       "locked": true,
       "text": "열기 게이지가 실패 1번 덜 해도 가득 차요",
+      "empoweredText": "열기 게이지가 실패 2번 덜 해도 가득 차요",
       "effects": [
         {
           "type": "heatFaster",
@@ -312,6 +331,7 @@
       "rarity": "common",
       "locked": true,
       "text": "납품할 때마다 +5골드",
+      "empoweredText": "납품할 때마다 +8골드",
       "effects": [
         {
           "type": "deliverBonusGold",
@@ -326,6 +346,7 @@
       "rarity": "common",
       "locked": true,
       "text": "좋음 판정 폭이 30% 넓어져요",
+      "empoweredText": "좋음 판정 폭이 45% 넓어져요",
       "effects": [
         {
           "type": "goodWidth",
@@ -340,6 +361,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "하락 확률의 절반이 유지로 바뀌어요",
+      "empoweredText": "하락 확률의 75%가 유지로 바뀌어요",
       "effects": [
         {
           "type": "downToHoldPercent",
@@ -354,6 +376,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "+4~+6을 노리는 시도에서 파괴 -3%p (유지로)",
+      "empoweredText": "+4~+6을 노리는 시도에서 파괴 -5%p (유지로)",
       "effects": [
         {
           "type": "destroyReduceRange",
@@ -370,6 +393,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "모든 보수 +30%, 대신 위약금 +50%",
+      "empoweredText": "모든 보수 +45%, 대신 위약금 +50%",
       "effects": [
         {
           "type": "payPercent",
@@ -401,6 +425,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "상점 값 -20%",
+      "empoweredText": "상점 값 -30%",
       "effects": [
         {
           "type": "shopDiscount",
@@ -415,6 +440,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "하루 정산 때 가진 골드의 5% 이자 (최대 30골드)",
+      "empoweredText": "하루 정산 때 가진 골드의 8% 이자 (최대 45골드)",
       "effects": [
         {
           "type": "dailyInterest",
@@ -430,6 +456,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "하루 손님 +1명",
+      "empoweredText": "하루 손님 +2명",
       "effects": [
         {
           "type": "extraCustomer",
@@ -444,6 +471,7 @@
       "rarity": "rare",
       "locked": true,
       "text": "하루 2번까지 거절해도 평판이 줄지 않아요 (평판은 곧 열려요)",
+      "empoweredText": "하루 3번까지 거절해도 평판이 줄지 않아요 (평판은 곧 열려요)",
       "effects": [
         {
           "type": "freeReject",
@@ -458,6 +486,7 @@
       "rarity": "epic",
       "locked": true,
       "text": "망치질 비용 +2골드, 모든 시도 성공 +5%p",
+      "empoweredText": "망치질 비용 +2골드, 모든 시도 성공 +8%p",
       "effects": [
         {
           "type": "costDelta",
@@ -476,6 +505,7 @@
       "rarity": "epic",
       "locked": true,
       "text": "퍼펙트 3연속마다 다음 시도 파괴 0%",
+      "empoweredText": "퍼펙트 2연속마다 다음 시도 파괴 0%",
       "effects": [
         {
           "type": "comboShield",
@@ -490,6 +520,7 @@
       "rarity": "epic",
       "locked": true,
       "text": "왕실 주문 보수 2배, 위약금도 2배",
+      "empoweredText": "왕실 주문 보수 +150%, 위약금은 2배 그대로",
       "effects": [
         {
           "type": "payPercent",
@@ -510,6 +541,7 @@
       "rarity": "epic",
       "locked": true,
       "text": "무기가 파괴되면 그 단계 × 10골드를 받아요 (위약금은 그대로)",
+      "empoweredText": "무기가 파괴되면 그 단계 × 15골드를 받아요 (위약금은 그대로)",
       "effects": [
         {
           "type": "scrapGold",
@@ -538,6 +570,7 @@
       "rarity": "legendary",
       "locked": true,
       "text": "판당 1번, 방금 시도를 없던 일로 (결과 취소, 비용 돌려받음)",
+      "empoweredText": "판당 2번, 방금 시도를 없던 일로 (결과 취소, 비용 돌려받음)",
       "effects": [
         {
           "type": "undo",
@@ -552,6 +585,7 @@
       "rarity": "legendary",
       "locked": true,
       "text": "성공하면 20% 확률로 2단계, 실패하면 20% 확률로 파괴 (파괴 없는 단계는 그대로)",
+      "empoweredText": "성공하면 30% 확률로 2단계, 실패하면 20% 확률로 파괴 (파괴 없는 단계는 그대로)",
       "effects": [
         {
           "type": "doubleSuccess",

@@ -202,6 +202,8 @@ class Charm {
     required this.text,
     required this.effects,
     this.startsUnlocked = true,
+    this.empoweredText,
+    this.empowered = false,
   });
 
   factory Charm.fromJson(Map<String, dynamic> json) => Charm(
@@ -215,6 +217,7 @@ class Charm {
         CharmEffect.fromJson(e as Map<String, dynamic>),
     ],
     startsUnlocked: !((json['locked'] as bool?) ?? false),
+    empoweredText: json['empoweredText'] as String?,
   );
 
   /// 저장(14단계)과 테스트에서 쓰는 영어 이름.
@@ -237,12 +240,139 @@ class Charm {
   /// 10-1단계에서 더하는 새 25종은 locked로 두고, 16단계(명성 상점)에서 명성으로 연다.
   final bool startsUnlocked;
 
+  /// 강화하면 바뀌는 설명(charms.json의 "empoweredText"). 강화할 수 없는 부적은 null.
+  final String? empoweredText;
+
+  /// 떠돌이 상인에게 강화받은 부적인지(11단계 '부적 강화'). 한 부적은 한 번만 강화한다.
+  final bool empowered;
+
   /// 이 부적의 [type] 효과들.
   Iterable<CharmEffect> effectsOf(CharmEffectType type) =>
       effects.where((e) => e.type == type);
 
+  // ───────────────────────── 부적 강화(떠돌이 상인, 11단계) ─────────────────────────
+  //
+  // 강화는 "부적의 이로운 수치를 1.5배"로 키운다(docs/CHARMS.md 7절).
+  //   - 반올림은 0에서 먼 쪽으로(7.5 → 8, -1.5 → -2).
+  //   - 대가로 붙은 나쁜 수치(흑철 모루의 비용 +2, 도박왕의 반지의 파괴 20% 같은 것)는 그대로 둔다.
+  //   - 조건 값(언제 켜지는지: '+7 이상', '실패 2번')도 그대로 둔다.
+  //   - 작을수록 좋은 조건(불붙은 숯의 '퍼펙트 3연속')은 1.5로 나눈다(3 → 2).
+  //   - 수치가 없는 부적(굵은 장갑, 별똥별 같은 켜고 끄는 효과)은 강화할 수 없다.
+
+  /// 효과 종류마다 강화할 값 이름과 방법. 여기 없는 종류·값은 강화해도 그대로다.
+  static const Map<CharmEffectType, Map<String, EmpowerRule>> empowerRules = {
+    CharmEffectType.costDelta: {'value': EmpowerRule.upIfNegative},
+    CharmEffectType.perfectWidth: {'percent': EmpowerRule.up},
+    CharmEffectType.destroyToDown: {'perDay': EmpowerRule.up},
+    CharmEffectType.payPercent: {'percent': EmpowerRule.upIfPositive},
+    CharmEffectType.penaltyPercent: {'percent': EmpowerRule.upIfNegative},
+    CharmEffectType.failStreakBonus: {'bonus': EmpowerRule.up},
+    CharmEffectType.doubleSuccess: {'chance': EmpowerRule.up},
+    CharmEffectType.dice: {'max': EmpowerRule.up},
+    CharmEffectType.exactTolerance: {'levels': EmpowerRule.up},
+    CharmEffectType.destroyPayout: {
+      'gold': EmpowerRule.up,
+      'perRun': EmpowerRule.up,
+    },
+    CharmEffectType.gaugeSlow: {'percent': EmpowerRule.up},
+    CharmEffectType.highTargetGamble: {'success': EmpowerRule.up},
+    CharmEffectType.tipMultiplier: {'factor': EmpowerRule.up},
+    CharmEffectType.revive: {'perRun': EmpowerRule.up},
+    CharmEffectType.firstHitBonus: {'bonus': EmpowerRule.up},
+    CharmEffectType.afterHoldBonus: {'bonus': EmpowerRule.up},
+    CharmEffectType.heatFaster: {'steps': EmpowerRule.up},
+    CharmEffectType.deliverBonusGold: {'gold': EmpowerRule.up},
+    CharmEffectType.goodWidth: {'percent': EmpowerRule.up},
+    CharmEffectType.downToHoldPercent: {'percent': EmpowerRule.up},
+    CharmEffectType.destroyReduceRange: {'points': EmpowerRule.up},
+    CharmEffectType.shopDiscount: {'percent': EmpowerRule.up},
+    CharmEffectType.dailyInterest: {
+      'percent': EmpowerRule.up,
+      'max': EmpowerRule.up,
+    },
+    CharmEffectType.extraCustomer: {'count': EmpowerRule.up},
+    CharmEffectType.freeReject: {'perDay': EmpowerRule.up},
+    CharmEffectType.successFlat: {'bonus': EmpowerRule.up},
+    CharmEffectType.comboShield: {'streak': EmpowerRule.down},
+    CharmEffectType.scrapGold: {'perLevel': EmpowerRule.up},
+    CharmEffectType.undo: {'perRun': EmpowerRule.up},
+  };
+
+  /// 강화한 효과 목록. 바뀌는 값이 하나도 없으면 원래 목록과 같다.
+  List<CharmEffect> get empoweredEffects => [
+    for (final e in effects) _empowerEffect(e),
+  ];
+
+  static CharmEffect _empowerEffect(CharmEffect e) {
+    final rules = empowerRules[e.type];
+    if (rules == null) return e;
+    final params = Map<String, Object>.of(e.params);
+    for (final MapEntry(key: key, value: rule) in rules.entries) {
+      final raw = params[key];
+      if (raw is! num) continue;
+      final next = rule.apply(raw.toInt());
+      if (next != null) params[key] = next;
+    }
+    return CharmEffect(e.type, params);
+  }
+
+  /// 강화할 수 있는지: 아직 강화하지 않았고, 강화하면 바뀌는 수치가 있어야 한다.
+  bool get canEmpower {
+    if (empowered) return false;
+    final next = empoweredEffects;
+    for (var i = 0; i < effects.length; i++) {
+      for (final entry in next[i].params.entries) {
+        if (effects[i].params[entry.key] != entry.value) return true;
+      }
+    }
+    return false;
+  }
+
+  /// 강화한 부적을 새로 만든다(id·이름·등급은 같고, 효과 수치와 설명만 바뀐다).
+  /// 강화할 수 없으면 자기 자신을 그대로 돌려준다.
+  Charm empower() {
+    if (!canEmpower) return this;
+    return Charm(
+      id: id,
+      name: name,
+      glyph: glyph,
+      rarity: rarity,
+      text: empoweredText ?? text,
+      effects: empoweredEffects,
+      startsUnlocked: startsUnlocked,
+      empoweredText: empoweredText,
+      empowered: true,
+    );
+  }
+
   @override
   String toString() => '$name(${rarity.label})';
+}
+
+/// 부적 강화(1.5배) 때 값 하나를 바꾸는 방법.
+enum EmpowerRule {
+  /// 늘 1.5배(성공 +5%p → +8%p, 판당 1번 → 2번).
+  up,
+
+  /// 0보다 클 때만 1.5배(보수 +30% → +45%). 보수 -10% 같은 대가는 그대로.
+  upIfPositive,
+
+  /// 0보다 작을 때만 1.5배(비용 -1 → -2, 위약금 -50% → -75%). 비용 +2 같은 대가는 그대로.
+  upIfNegative,
+
+  /// 작을수록 좋은 조건 값이라 1.5로 나눈다(퍼펙트 3연속 → 2연속). 1 아래로는 안 내려간다.
+  down;
+
+  /// [value]를 바꾼 값. 이 규칙으로는 바꾸지 않는 값이면 null.
+  int? apply(int value) => switch (this) {
+    EmpowerRule.up => _scale(value),
+    EmpowerRule.upIfPositive => value > 0 ? _scale(value) : null,
+    EmpowerRule.upIfNegative => value < 0 ? _scale(value) : null,
+    EmpowerRule.down => max(1, (value / 1.5).round()),
+  };
+
+  /// 1.5배 하고 0에서 먼 쪽으로 반올림한다(Dart의 round가 그렇게 한다).
+  static int _scale(int value) => (value * 1.5).round();
 }
 
 /// 부적 목록 전체(charms.json).
@@ -351,6 +481,17 @@ class CharmLoadout {
 
   /// [index]번 칸의 부적을 뺀다. 빠진 부적을 돌려준다.
   Charm removeAt(int index) => _charms.removeAt(index);
+
+  /// [index]번 칸의 부적을 강화한 부적으로 바꾼다(떠돌이 상인, 11단계).
+  /// 같은 칸에 그대로 두고, 쓴 횟수 기록(하루 1번 같은 것)도 이어진다.
+  /// 강화할 수 없거나 칸 번호가 틀리면 false.
+  bool empowerAt(int index) {
+    if (index < 0 || index >= _charms.length) return false;
+    final charm = _charms[index];
+    if (!charm.canEmpower) return false;
+    _charms[index] = charm.empower();
+    return true;
+  }
 
   Iterable<CharmEffect> _effects(CharmEffectType type) =>
       _charms.expand((c) => c.effectsOf(type));

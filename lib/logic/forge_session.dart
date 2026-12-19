@@ -782,6 +782,13 @@ class ForgeSession {
     return ok;
   }
 
+  /// [index]번 칸의 부적을 강화한다(떠돌이 상인 '부적 강화'). 못 하면 false.
+  bool empowerCharmAt(int index) {
+    final ok = charms.empowerAt(index);
+    if (ok) _afterCharmsChanged(); // 게이지·풀무처럼 미리 반영해 둔 값을 다시 읽는다.
+    return ok;
+  }
+
   /// [index]번 칸의 부적을 뺀다.
   Charm removeCharmAt(int index) {
     final removed = charms.removeAt(index);
