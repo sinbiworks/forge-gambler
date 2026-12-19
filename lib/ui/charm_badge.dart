@@ -114,7 +114,7 @@ class CharmBadge extends StatelessWidget {
       CharmRarity.common => Palette.nightLight,
       CharmRarity.rare => const Color(0xFF2F5A9C),
       CharmRarity.epic => const Color(0xFF55358F),
-      CharmRarity.legendary => const Color(0xFF6B5420),
+      CharmRarity.legendary => const Color(0xFF7D5E12),
     };
     return RadialGradient(radius: 0.75, colors: [center, Palette.night]);
   }
@@ -201,7 +201,7 @@ class _ShimmerState extends State<_Shimmer>
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (still) {
       _c.stop();
-      _c.value = 0.5; // 멈출 때는 띠를 가운데에 두어 반짝임이 보이게 한다.
+      _c.value = 0.3; // 멈출 때는 띠를 왼쪽 위에 두어 그림을 가리지 않게 한다.
     } else if (!_c.isAnimating) {
       _c.repeat();
     }
@@ -227,13 +227,13 @@ class _ShimmerState extends State<_Shimmer>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 stops: [
-                  (t - 0.15).clamp(0.0, 1.0),
+                  (t - 0.1).clamp(0.0, 1.0),
                   t.clamp(0.0, 1.0),
-                  (t + 0.15).clamp(0.0, 1.0),
+                  (t + 0.1).clamp(0.0, 1.0),
                 ],
                 colors: const [
                   Color(0x00FFFFFF),
-                  Color(0x40FFF4C0),
+                  Color(0x33FFF4C0),
                   Color(0x00FFFFFF),
                 ],
               ),
