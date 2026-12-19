@@ -12,16 +12,29 @@
 //   - 파괴 때: destroyToDown → revive → destroyPayout 순서로 확인
 //   - 돈 계산: payPercent, penaltyPercent, tipMultiplier
 //   - 수집가 주문(16단계): exactTolerance
+//
+// 10-1단계에서 부적이 40종, 등급이 4개(일반·희귀·에픽·전설)가 되면서 효과 종류 21개를 더했다.
+//   - 시도 전 성공 보정: firstHitBonus, afterHoldBonus, successFlat
+//   - 확률 모양 바꾸기([CharmLoadout.adjustOdds]): downToHoldPercent, destroyReduceRange,
+//     comboShield, heatGuarantee, dailyFirstGuarantee
+//   - 타이밍: missToNormal, goodWidth, perfectSlowdown, heatFaster
+//   - 시도 뒤: refundOnDown, failToDestroy, undo
+//   - 돈: deliverBonusGold, scrapGold, dailyInterest, shopDiscount
+//   - 아직 없는 기능에 기대는 것: extraCustomer(하루 손님, 지금도 효과 남),
+//     freeReject(평판, 13단계 뒤 효과 남)
 
 import 'dart:math';
 
 import 'customer.dart';
+import 'enhance_table.dart';
 
-/// 부적 등급. 상점 가격(10단계)도 등급을 따른다(기획안: 일반 30, 희귀 60, 전설 120).
+/// 부적 등급. 상점 가격(10단계)도 등급을 따른다.
+/// 10-1단계에서 4등급이 됐다: 일반 30 · 희귀 60 · 에픽 100 · 전설 150골드(docs/CHARMS.md).
 enum CharmRarity {
   common('일반', 30),
   rare('희귀', 60),
-  legendary('전설', 120);
+  epic('에픽', 100),
+  legendary('전설', 150);
 
   const CharmRarity(this.label, this.price);
 
@@ -33,6 +46,7 @@ enum CharmRarity {
   static CharmRarity parse(String raw) => switch (raw) {
     'common' => CharmRarity.common,
     'rare' => CharmRarity.rare,
+    'epic' => CharmRarity.epic,
     'legendary' => CharmRarity.legendary,
     _ => throw FormatException('모르는 부적 등급이에요: $raw'),
   };
@@ -84,6 +98,71 @@ enum CharmEffectType {
 
   /// 판당 perRun번, 파괴된 무기를 한 단계 아래로 되살린다.
   revive,
+
+  // ───── 10-1단계에서 더한 효과 21종 ─────
+
+  /// 주문마다 첫 망치질 성공 +bonus%p(기름 먹인 숫돌).
+  firstHitBonus,
+
+  /// 하락하면 그 망치질 비용을 돌려받는다(낡은 앞치마).
+  refundOnDown,
+
+  /// 유지가 나오면 다음 시도 성공 +bonus%p, 쌓이지 않는다(행운의 편자).
+  afterHoldBonus,
+
+  /// 빗나감 판정이 보통(보정 0)으로 바뀐다(굵은 장갑).
+  missToNormal,
+
+  /// 열기 게이지가 실패 steps번 덜 해도 가득 찬다(풀무).
+  heatFaster,
+
+  /// 납품할 때마다 gold골드를 더 받는다(동전 주머니).
+  deliverBonusGold,
+
+  /// 좋음 판정 폭이 percent% 넓어진다(수습생의 메모).
+  goodWidth,
+
+  /// 하락 확률의 percent%가 유지로 바뀐다(쇠사슬).
+  downToHoldPercent,
+
+  /// 목표가 fromTarget~toTarget인 시도에서 파괴 points%p를 유지로(담금질 기름).
+  destroyReduceRange,
+
+  /// 표시가 퍼펙트 구간을 지날 때 절반 속도로 느려진다(모래시계).
+  perfectSlowdown,
+
+  /// 상점 값을 percent% 깎는다(상인의 저울).
+  shopDiscount,
+
+  /// 하루 정산 때 가진 골드의 percent% 이자, 최대 max골드(비밀 금고).
+  dailyInterest,
+
+  /// 하루 손님 +count명(단골 명함).
+  extraCustomer,
+
+  /// 하루 perDay번까지 거절해도 평판이 줄지 않는다(대장간 고양이). 평판은 13단계.
+  freeReject,
+
+  /// 모든 시도 성공 +bonus%p(흑철 모루).
+  successFlat,
+
+  /// 퍼펙트 streak연속마다 다음 시도 파괴 0%(불붙은 숯).
+  comboShield,
+
+  /// 무기가 파괴되면 그 단계 × perLevel골드를 받는다(연금술사의 돌).
+  scrapGold,
+
+  /// 열기 게이지가 가득 차면 다음 시도는 반드시 성공. 목표가 maxTarget보다 크면 빼고(용의 숨결).
+  heatGuarantee,
+
+  /// 판당 perRun번, 방금 시도를 없던 일로 되돌린다(시간의 모래).
+  undo,
+
+  /// 성공 못 하면 chance% 확률로 파괴. 원래 파괴 확률이 없는 단계는 그대로(도박왕의 반지).
+  failToDestroy,
+
+  /// 매일 첫 시도는 반드시 성공(별똥별).
+  dailyFirstGuarantee,
 }
 
 /// 부적 효과 하나: 종류와 숫자 값들.
@@ -250,6 +329,11 @@ class CharmLoadout {
   int _reviveUsed = 0;
   int _failStreak = 0; // 식은 물통용: 성공 못 한 시도가 이어진 횟수
   int? _dice; // 도박사의 주사위: 다음 시도에 쓸 눈(%p). 굴리기 전이면 null.
+  int _orderAttempts = 0; // 기름 먹인 숫돌: 지금 주문에서 두드린 횟수
+  bool _lastWasKeep = false; // 행운의 편자: 바로 전 결과가 유지였는지
+  bool _shieldArmed = false; // 불붙은 숯: 다음 시도 파괴 0%가 걸려 있는지
+  int _lastAttemptDay = 0; // 별똥별: 마지막으로 두드린 날
+  int _undoUsed = 0; // 시간의 모래: 이번 판에 되돌린 횟수
 
   /// 지금 끼운 부적(왼쪽 칸부터).
   List<Charm> get charms => List.unmodifiable(_charms);
@@ -272,6 +356,75 @@ class CharmLoadout {
       _charms.expand((c) => c.effectsOf(type));
 
   bool _hasEffect(CharmEffectType type) => _effects(type).isNotEmpty;
+
+  /// [type] 효과들의 [key] 값을 모두 더한다. 같은 효과 부적 두 장은 없지만,
+  /// 서로 다른 부적이 같은 효과를 가질 수 있어서(흑철 모루 + 다른 부적) 더한다.
+  int _sum(CharmEffectType type, String key, [int fallback = 0]) {
+    var total = 0;
+    for (final e in _effects(type)) {
+      total += e.intParam(key, fallback);
+    }
+    return total;
+  }
+
+  /// [type] 효과가 있는지. 화면과 영업 상태가 묻는다.
+  bool hasEffect(CharmEffectType type) => _hasEffect(type);
+
+  // ───────────────────────── 주문·하루 ─────────────────────────
+
+  /// 손님 주문을 받았을 때 부른다(기름 먹인 숫돌의 '첫 망치질'을 새로 센다).
+  void startOrder() => _orderAttempts = 0;
+
+  /// 하루 손님 수에 더할 값(단골 명함).
+  int get extraCustomers => _sum(CharmEffectType.extraCustomer, 'count', 1);
+
+  /// 하루 정산 때 [gold]에 붙는 이자(비밀 금고: 5%, 최대 30골드). 없으면 0.
+  int interestFor(int gold) {
+    var total = 0;
+    for (final e in _effects(CharmEffectType.dailyInterest)) {
+      final cap = e.intParam('max', 30);
+      total += min(cap, gold * e.intParam('percent', 5) ~/ 100);
+    }
+    return total;
+  }
+
+  /// 상점 할인(%). 상인의 저울: 20. 90%를 넘게 깎지는 않는다.
+  int get shopDiscountPercent =>
+      _sum(CharmEffectType.shopDiscount, 'percent').clamp(0, 90);
+
+  /// 빗나감을 보통으로 바꾸는지(굵은 장갑).
+  bool get missToNormal => _hasEffect(CharmEffectType.missToNormal);
+
+  /// 좋음 판정 폭 배율(수습생의 메모: 1.3). 부적이 없으면 1.0.
+  double get goodWidthFactor =>
+      1 + _sum(CharmEffectType.goodWidth, 'percent') / 100;
+
+  /// 퍼펙트 구간에서 표시가 느려지는지(모래시계).
+  bool get perfectSlowdown => _hasEffect(CharmEffectType.perfectSlowdown);
+
+  /// 열기 게이지가 차는 데 덜 필요한 실패 횟수(풀무: 1).
+  int get heatStreakReduce => _sum(CharmEffectType.heatFaster, 'steps', 1);
+
+  /// 퍼펙트가 몇 번 이어질 때마다 다음 시도를 지켜 주는지(불붙은 숯: 3). 없으면 null.
+  int? get comboShieldEvery {
+    final list = _effects(CharmEffectType.comboShield);
+    if (list.isEmpty) return null;
+    return max(1, list.first.intParam('streak', 3));
+  }
+
+  /// 불붙은 숯: 퍼펙트가 [perfectStreak]번 이어졌을 때 다음 시도 파괴 0%를 건다.
+  /// 걸었으면 true.
+  bool armShieldIfEarned(int perfectStreak) {
+    final every = comboShieldEvery;
+    if (every == null || perfectStreak <= 0 || perfectStreak % every != 0) {
+      return false;
+    }
+    _shieldArmed = true;
+    return true;
+  }
+
+  /// 다음 시도에 불붙은 숯 보호가 걸려 있는지.
+  bool get shieldArmed => _shieldArmed;
 
   // ───────────────────────── 시도 전 ─────────────────────────
 
@@ -349,18 +502,100 @@ class CharmLoadout {
     return (success, destroy);
   }
 
-  /// [level]에서 시도할 때 부적이 더하는 성공 보정의 합(%p): 식은 물통 + 주사위 + 붉은 달.
+  /// 기름 먹인 숫돌: 지금 주문의 첫 망치질이면 붙는 보정(%p).
+  int get firstHitBonus =>
+      _orderAttempts == 0 ? _sum(CharmEffectType.firstHitBonus, 'bonus', 5) : 0;
+
+  /// 행운의 편자: 바로 전이 유지였으면 붙는 보정(%p). 여러 번 유지가 나와도 쌓이지 않는다.
+  int get afterHoldBonus {
+    if (!_lastWasKeep) return 0;
+    var best = 0;
+    for (final e in _effects(CharmEffectType.afterHoldBonus)) {
+      best = max(best, e.intParam('bonus', 3));
+    }
+    return best;
+  }
+
+  /// [level]에서 시도할 때 부적이 더하는 성공 보정의 합(%p):
+  /// 식은 물통 + 주사위 + 붉은 달 + 기름 먹인 숫돌 + 행운의 편자 + 흑철 모루.
   int successBonus(int level) =>
-      coolBonus + (dice ?? 0) + highTargetBonus(level + 1).$1;
+      coolBonus +
+      (dice ?? 0) +
+      highTargetBonus(level + 1).$1 +
+      firstHitBonus +
+      afterHoldBonus +
+      _sum(CharmEffectType.successFlat, 'bonus');
+
+  /// 보정이 다 들어간 확률을 부적 규칙으로 한 번 더 바꾼다(엔진의 adjust 자리).
+  ///
+  /// [level]: 지금 단계, [day]: 오늘, [heatFull]: 열기 게이지가 가득 찼는지,
+  /// [maxLevel]: 최고 단계(+10).
+  /// 순서: 쇠사슬(하락 → 유지) → 담금질 기름(파괴 → 유지) → 불붙은 숯(파괴 0%)
+  ///       → 용의 숨결·별똥별(반드시 성공).
+  EnhanceOdds adjustOdds(
+    EnhanceOdds odds, {
+    required int level,
+    required int day,
+    required bool heatFull,
+    int maxLevel = 10,
+  }) {
+    final target = level + 1;
+    var result = odds.withDownToKeep(
+      _sum(CharmEffectType.downToHoldPercent, 'percent', 50),
+    );
+    for (final e in _effects(CharmEffectType.destroyReduceRange)) {
+      if (target >= e.intParam('fromTarget', 4) &&
+          target <= e.intParam('toTarget', 6)) {
+        result = result.withDestroyToKeep(e.intParam('points', 3));
+      }
+    }
+    if (_shieldArmed) result = result.withDestroyToKeep(result.destroy);
+    if (guaranteeReason(
+          level: level,
+          day: day,
+          heatFull: heatFull,
+          maxLevel: maxLevel,
+        ) !=
+        null) {
+      return EnhanceOdds.guaranteed;
+    }
+    return result;
+  }
+
+  /// 이번 시도가 반드시 성공이라면 그 이유(부적 이름), 아니면 null.
+  String? guaranteeReason({
+    required int level,
+    required int day,
+    required bool heatFull,
+    int maxLevel = 10,
+  }) {
+    final target = level + 1;
+    if (target > maxLevel) return null;
+    if (_hasEffect(CharmEffectType.dailyFirstGuarantee) &&
+        _lastAttemptDay != day) {
+      return '별똥별';
+    }
+    if (heatFull) {
+      for (final e in _effects(CharmEffectType.heatGuarantee)) {
+        if (target <= e.intParam('maxTarget', 9)) return '용의 숨결';
+      }
+    }
+    return null;
+  }
 
   /// [level]에서 시도할 때 부적이 더하는 파괴 확률(%p): 붉은 달.
   int destroyBonus(int level) => highTargetBonus(level + 1).$2;
 
   // ───────────────────────── 시도 뒤 ─────────────────────────
 
-  /// 시도가 끝나면 부른다. 식은 물통 횟수와 주사위를 정리한다.
-  /// [success]: 이번 시도가 (부적 적용 뒤) 성공이었는지.
-  void afterAttempt({required bool success}) {
+  /// 시도가 끝나면 부른다. 식은 물통 횟수, 주사위, 첫 망치질, 편자, 숯 보호, 날을 정리한다.
+  /// [success]: 이번 시도가 (부적 적용 뒤) 성공이었는지. [keep]: 유지였는지.
+  /// [day]: 시도한 날(별똥별의 '매일 첫 시도'를 센다).
+  void afterAttempt({required bool success, bool keep = false, int day = 0}) {
+    _orderAttempts++;
+    _lastWasKeep = keep;
+    _shieldArmed = false;
+    _lastAttemptDay = day;
     final usedCool = coolBonus > 0;
     if (success || usedCool) {
       // 성공하거나, 식은 물통 보너스를 한 번 썼으면 처음부터 다시 센다
@@ -370,6 +605,57 @@ class CharmLoadout {
       _failStreak++;
     }
     _dice = null;
+  }
+
+  /// 성공 못 한 시도가 도박왕의 반지로 파괴가 되는지 굴린다.
+  /// [baseDestroy]: 그 단계의 원래(확률표) 파괴 확률. 0이면 굴리지 않는다.
+  bool rollFailToDestroy(int baseDestroy) {
+    if (baseDestroy <= 0) return false;
+    final chance = _sum(CharmEffectType.failToDestroy, 'chance');
+    if (chance <= 0) return false;
+    return _random.nextInt(100) < chance;
+  }
+
+  /// 낡은 앞치마: 하락하면 비용을 돌려받는지.
+  bool get refundOnDown => _hasEffect(CharmEffectType.refundOnDown);
+
+  /// 연금술사의 돌: [level]에서 파괴됐을 때 받는 골드. 없으면 0.
+  int scrapGoldFor(int level) =>
+      level * _sum(CharmEffectType.scrapGold, 'perLevel', 10);
+
+  /// 시간의 모래: 이번 판에 남은 되돌리기 횟수.
+  int get undoLeft =>
+      max(0, _sum(CharmEffectType.undo, 'perRun', 1) - _undoUsed);
+
+  /// 되돌리기를 한 번 쓴다.
+  void useUndo() => _undoUsed++;
+
+  /// 되돌리기용으로 지금 사용 기록을 적어 둔다(되돌리기 횟수와 부적 목록은 빼고).
+  LoadoutMemo memo() => LoadoutMemo._(
+    catPawDay: _catPawDay,
+    catPawUsedToday: _catPawUsedToday,
+    insuranceUsed: _insuranceUsed,
+    reviveUsed: _reviveUsed,
+    failStreak: _failStreak,
+    dice: _dice,
+    orderAttempts: _orderAttempts,
+    lastWasKeep: _lastWasKeep,
+    shieldArmed: _shieldArmed,
+    lastAttemptDay: _lastAttemptDay,
+  );
+
+  /// [memo] 때의 사용 기록으로 돌아간다.
+  void restore(LoadoutMemo memo) {
+    _catPawDay = memo.catPawDay;
+    _catPawUsedToday = memo.catPawUsedToday;
+    _insuranceUsed = memo.insuranceUsed;
+    _reviveUsed = memo.reviveUsed;
+    _failStreak = memo.failStreak;
+    _dice = memo.dice;
+    _orderAttempts = memo.orderAttempts;
+    _lastWasKeep = memo.lastWasKeep;
+    _shieldArmed = memo.shieldArmed;
+    _lastAttemptDay = memo.lastAttemptDay;
   }
 
   /// 성공했을 때 쌍둥이 불꽃으로 한 단계 더 오르는지 굴린다.
@@ -444,9 +730,12 @@ class CharmLoadout {
   }
 
   /// [order]의 위약금(부적 반영). 사채업자의 도장: -50%.
+  /// customer가 있으면 그 손님에게만(왕의 서약: 왕실 주문 위약금 2배).
   int penaltyFor(Order order) {
     var percent = 0;
     for (final e in _effects(CharmEffectType.penaltyPercent)) {
+      final only = e.stringParam('customer');
+      if (only != null && only != order.kind.name) continue;
       percent += e.intParam('percent');
     }
     return max(0, (order.penalty * (100 + percent) / 100).round());
@@ -463,9 +752,14 @@ class CharmLoadout {
     return order.tipPerLevel * factor;
   }
 
-  /// [level]에서 [order]를 납품하면 받는 돈(부적 반영 보수 + 팁).
+  /// 납품할 때마다 더 받는 골드(동전 주머니).
+  int get deliverBonus => _sum(CharmEffectType.deliverBonusGold, 'gold', 5);
+
+  /// [level]에서 [order]를 납품하면 받는 돈(부적 반영 보수 + 팁 + 동전 주머니).
   int payoutAt(Order order, int level) =>
-      payFor(order) + max(0, level - order.target) * tipPerLevelFor(order);
+      payFor(order) +
+      max(0, level - order.target) * tipPerLevelFor(order) +
+      deliverBonus;
 
   /// 수집가 주문 '정확히' 조건의 허용 폭(정밀 저울: ±1). 수집가는 16단계에서 쓴다.
   int get exactTolerance {
@@ -475,4 +769,31 @@ class CharmLoadout {
     }
     return levels;
   }
+}
+
+/// 되돌리기(시간의 모래)용으로 적어 둔 부적 사용 기록. [CharmLoadout.memo]가 만든다.
+class LoadoutMemo {
+  const LoadoutMemo._({
+    required this.catPawDay,
+    required this.catPawUsedToday,
+    required this.insuranceUsed,
+    required this.reviveUsed,
+    required this.failStreak,
+    required this.dice,
+    required this.orderAttempts,
+    required this.lastWasKeep,
+    required this.shieldArmed,
+    required this.lastAttemptDay,
+  });
+
+  final int catPawDay;
+  final int catPawUsedToday;
+  final int insuranceUsed;
+  final int reviveUsed;
+  final int failStreak;
+  final int? dice;
+  final int orderAttempts;
+  final bool lastWasKeep;
+  final bool shieldArmed;
+  final int lastAttemptDay;
 }

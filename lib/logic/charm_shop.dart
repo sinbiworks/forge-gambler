@@ -49,7 +49,7 @@ abstract class ShopRules {
 }
 
 /// 일반 모드 상점: 해금한 부적 전부를 고정 목록으로 진열하고(등급 순서),
-/// 값은 등급대로(일반 30 · 희귀 60 · 전설 120골드), 칸이 꽉 차면 팔아서 비운다.
+/// 값은 등급대로(일반 30 · 희귀 60 · 에픽 100 · 전설 150골드), 칸이 꽉 차면 팔아서 비운다.
 /// 판 값은 산 값의 절반이다.
 ///
 /// 하드 모드도 진열과 값은 같다. 살 때 붙는 제약은 17단계에서 이 규칙을 감싸 더한다.
@@ -68,7 +68,7 @@ class NormalShopRules extends ShopRules {
     required List<Charm> owned,
     required int day,
   }) {
-    // 등급(일반 → 희귀 → 전설) 순서로, 같은 등급 안에서는 charms.json 순서 그대로.
+    // 등급(일반 → 희귀 → 에픽 → 전설) 순서로, 같은 등급 안에서는 charms.json 순서 그대로.
     final list = List.of(unlocked);
     final order = {for (final (i, c) in unlocked.indexed) c.id: i};
     list.sort((a, b) {
@@ -126,8 +126,13 @@ class CharmShop {
     day: day,
   );
 
-  /// [charm]의 값.
-  int priceOf(Charm charm) => rules.priceOf(charm);
+  /// [charm]의 값. [session]의 부적이 값을 깎으면(상인의 저울 -20%) 깎은 값.
+  int priceOf(Charm charm, [ForgeSession? session]) {
+    final base = rules.priceOf(charm);
+    final discount = session?.charms.shopDiscountPercent ?? 0;
+    if (discount <= 0) return base;
+    return (base * (100 - discount) / 100).round();
+  }
 
   /// 가진 [charm]을 팔면 받는 골드. 산 기록이 없으면 지금 값의 절반으로 친다.
   int sellPriceOf(Charm charm) =>
@@ -140,7 +145,7 @@ class CharmShop {
     if (!stock(session, day: day).any((c) => c.id == charm.id)) {
       return BuyResult.notInStock;
     }
-    final price = priceOf(charm);
+    final price = priceOf(charm, session);
     if (session.gold < price) return BuyResult.notEnoughGold;
     // 다 사고 나서도 가장 싼 망치질 한 번은 할 수 있어야 한다.
     // 안 그러면 다음 날 영업을 못 해서 판이 바로 끝난다(기획안에 없어서 정한 규칙).
@@ -171,7 +176,8 @@ class CharmShop {
       final dropped = s.removeCharmAt(discardIndex);
       _paid.remove(dropped.id);
     }
-    final price = priceOf(charm);
+    // 값은 넣기 전에 정한다(상인의 저울을 사는 순간 자기 값이 깎이지 않게).
+    final price = priceOf(charm, s);
     if (!s.addCharm(charm)) return BuyResult.slotsFull;
     s.changeGold(-price);
     _paid[charm.id] = price;

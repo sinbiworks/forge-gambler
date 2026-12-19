@@ -98,8 +98,9 @@ void main() {
     await tester.pump();
     expect(find.text('가진 골드 10'), findsOneWidget);
 
-    // 남은 10골드로는 전설(120)을 못 산다.
-    await tester.tap(find.byKey(const ValueKey('tab-legendary')));
+    // 남은 10골드로는 에픽(100)을 못 산다. 탭은 4개(일반·희귀·에픽·전설).
+    expect(find.byKey(const ValueKey('tab-legendary')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tab-epic')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('buy-red_moon')));
     await tester.pump();

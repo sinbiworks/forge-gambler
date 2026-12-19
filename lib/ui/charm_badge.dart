@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../logic/charm.dart';
 import 'palette.dart';
 
-/// 등급별 테두리 색. 일반은 돌빛, 희귀는 푸른 빛, 전설은 금빛.
+/// 등급별 테두리 색. 일반은 돌빛, 희귀는 푸른 빛, 에픽은 보랏빛, 전설은 금빛.
 Color colorForRarity(CharmRarity rarity) => switch (rarity) {
   CharmRarity.common => Palette.textDim,
   CharmRarity.rare => Palette.glowBlue,
+  CharmRarity.epic => Palette.glowPurple,
   CharmRarity.legendary => Palette.glowGold,
 };
 

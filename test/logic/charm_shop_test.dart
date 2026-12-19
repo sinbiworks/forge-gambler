@@ -92,11 +92,12 @@ void main() {
   });
 
   group('사기', () {
-    test('값은 등급대로: 일반 30, 희귀 60, 전설 120골드', () {
+    test('값은 등급대로: 일반 30, 희귀 60, 에픽 100, 전설 150골드', () {
       final shop = runWith().shop!;
       expect(shop.priceOf(charm('charcoal')), 30);
       expect(shop.priceOf(charm('gambler_dice')), 60);
-      expect(shop.priceOf(charm('phoenix_ash')), 120);
+      expect(shop.priceOf(charm('red_moon')), 100);
+      expect(shop.priceOf(charm('phoenix_ash')), 150);
     });
 
     test('사면 골드가 줄고 내 부적 칸에 들어간다', () {
@@ -147,10 +148,10 @@ void main() {
   group('팔기', () {
     test('산 값의 절반을 돌려받고 칸이 빈다', () {
       final run = runWith(gold: 500);
-      run.buyCharm(charm('phoenix_ash')); // 전설 120
-      expect(run.gold, 380);
-      expect(run.sellCharm(0), 60);
-      expect(run.gold, 440);
+      run.buyCharm(charm('phoenix_ash')); // 전설 150
+      expect(run.gold, 350);
+      expect(run.sellCharm(0), 75);
+      expect(run.gold, 425);
       expect(run.session!.charms.charms, isEmpty);
     });
 

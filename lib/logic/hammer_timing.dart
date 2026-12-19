@@ -71,6 +71,14 @@ class TimingZones {
     );
   }
 
+  /// 좋음 구역만 [factor]배로 넓힌 새 구역(부적 '수습생의 메모', 10-1단계).
+  /// 넓어진 만큼은 양 끝 빗나감에서 가져온다. 빗나감이 모자라면 남은 만큼만 넓힌다.
+  TimingZones withGoodScaled(double factor) {
+    final room = (1.0 - perfect - 2 * normal) / 2; // 좋음이 쓸 수 있는 한쪽 최대 폭
+    final newGood = (good * factor).clamp(0.0, room);
+    return TimingZones(perfect: perfect, good: newGood, normal: normal);
+  }
+
   /// 게이지 위치 [position](0=왼쪽 끝, 1=오른쪽 끝)의 판정.
   ///
   /// 가운데(0.5)에서 얼마나 떨어졌는지만 본다. 경계에 딱 걸리면 더 좋은 판정을 준다
@@ -150,6 +158,10 @@ class HammerTiming {
   /// 자동 망치(편하게 모드). 켜면 언제나 보통 판정.
   bool autoHammer;
 
+  /// 표시가 퍼펙트 구역을 지날 때 절반 속도로 느려지는지(부적 '모래시계', 10-1단계).
+  /// 한 번 왕복하는 전체 시간은 그대로라, 퍼펙트 밖에서는 조금 빨라진다.
+  bool perfectSlowdown = false;
+
   int _inputOffsetMs;
 
   /// 지금까지 이어진 퍼펙트 횟수.
@@ -198,6 +210,29 @@ class HammerTiming {
     return phase < 0.5 ? phase * 2 : 2 - phase * 2;
   }
 
+  /// 이 규칙(모래시계 포함)에서 [elapsed]가 지났을 때 표시의 자리(0~1).
+  /// 화면은 이 값을 그리고, 판정도 같은 값을 써서 "보이는 자리 = 판정 자리"가 된다.
+  double markerAt(Duration elapsed, Duration period) {
+    final linear = positionAt(elapsed, period);
+    if (!perfectSlowdown) return linear;
+    return slowedPosition(linear, zones.perfect);
+  }
+
+  /// 일정한 속도의 자리 [linear]를, 가운데 폭 [perfect] 구간에서만 절반 속도로 움직이는
+  /// 자리로 바꾼다. 한쪽 끝에서 반대쪽 끝까지 가는 시간은 같다.
+  ///
+  /// 원리: 퍼펙트 구간을 절반 속도로 지나면 그 구간에 시간이 2배 든다.
+  /// 그래서 편도 시간을 (1 - p) + 2p = 1 + p 칸으로 나눠 다시 자리를 계산한다.
+  /// 왼쪽→오른쪽이든 오른쪽→왼쪽이든 가운데를 기준으로 대칭이라 같은 식을 쓴다.
+  static double slowedPosition(double linear, double perfect) {
+    final p = perfect.clamp(0.0, 1.0);
+    final t = linear * (1 + p); // 편도 안에서 흐른 '시간 칸'
+    final a = 0.5 - p / 2; // 퍼펙트 구간이 시작되는 자리
+    if (t < a) return t;
+    if (t < a + 2 * p) return a + (t - a) / 2;
+    return t - p;
+  }
+
   /// 버튼을 누른 순간을 판정한다.
   ///
   /// [elapsed]: 게이지가 움직이기 시작한 뒤 버튼을 누를 때까지의 시간.
@@ -217,7 +252,7 @@ class HammerTiming {
     // 입력 지연 보정: 화면 반응이 늦은 폰이라면 실제로 손이 닿은 건
     // 더 이른 시점이므로, 보정값만큼 시간을 앞당겨 판정한다.
     final adjusted = elapsed - Duration(milliseconds: _inputOffsetMs);
-    final position = positionAt(adjusted, period);
+    final position = markerAt(adjusted, period);
     final grade = zones.gradeAt(position);
 
     // 퍼펙트 연속 보너스: 이미 이어진 퍼펙트 수만큼 더한다.

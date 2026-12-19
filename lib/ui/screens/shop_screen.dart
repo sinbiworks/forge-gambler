@@ -38,7 +38,7 @@ class _ShopScreenState extends State<ShopScreen> {
   void _buy(Charm charm) {
     final shop = run.shop;
     if (shop == null) return;
-    final price = shop.priceOf(charm);
+    final price = run.priceOf(charm);
     final result = run.buyCharm(charm);
     setState(() {
       if (result == BuyResult.bought) {
@@ -189,9 +189,9 @@ class _ShopScreenState extends State<ShopScreen> {
           for (final charm in inTab)
             _OfferCard(
               charm: charm,
-              price: shop.priceOf(charm),
+              price: run.priceOf(charm),
               owned: session?.charms.has(charm.id) ?? false,
-              affordable: run.gold >= shop.priceOf(charm),
+              affordable: run.gold >= run.priceOf(charm),
               onBuy: () => _buy(charm),
             ),
         const SizedBox(height: 16),

@@ -142,6 +142,14 @@ class _DayRecords extends StatelessWidget {
             ),
           const Divider(color: Palette.stoneLight),
           _line('망치질 비용', _signed(-spent), Palette.textDim),
+          // 비밀 금고: 하루 정산 때 받은 이자(손익에는 넣지 않고 따로 보여 준다).
+          if (session.interestOn(day) > 0)
+            _line(
+              '비밀 금고 이자',
+              _signed(session.interestOn(day)),
+              Palette.glowGold,
+              key: const ValueKey('day-interest'),
+            ),
           _line(
             '오늘 손익',
             _signed(net),

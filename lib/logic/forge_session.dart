@@ -145,6 +145,12 @@ class ForgeSession {
   late final int _baseComboCap;
   String? _lastCharmNote;
 
+  /// 시간의 모래(되돌리기)용: 바로 전 망치질 직전의 상태. 다른 행동을 하면 지운다.
+  _Snapshot? _undo;
+
+  /// 하루 정산 때 받은 이자(비밀 금고). 날 → 골드.
+  final Map<int, int> _interest = {};
+
   int _gold;
   int _day = 0; // 0이면 아직 영업을 시작하지 않았다([startDay] 전).
   int _level = 0;
@@ -238,7 +244,10 @@ class ForgeSession {
       _day > 0 &&
       _offer == null &&
       _order == null &&
-      recordsOfDay(_day).length >= customersPerDay;
+      recordsOfDay(_day).length >= customersToday;
+
+  /// 오늘 받는 손님 수: 기본 [customersPerDay]명 + 단골 명함.
+  int get customersToday => customersPerDay + charms.extraCustomers;
 
   /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
   /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
@@ -298,7 +307,10 @@ class ForgeSession {
 
   /// 열기 게이지: 성공 못 한 시도가 몇 번 이어졌는지(0~3).
   /// 게이지 칸 수보다 크게 쌓여도 화면에는 가득 찬 상태로만 보이도록 자른다.
-  int get heat => engine.failStreak.clamp(0, table.heatFailStreak);
+  int get heat => engine.failStreak.clamp(0, heatMax);
+
+  /// 열기 게이지 칸 수(풀무가 있으면 한 칸 적다).
+  int get heatMax => engine.heatThreshold;
 
   /// 열기 게이지가 가득 차서 다음 시도에 성공 +5%p가 붙는지.
   bool get isHeatFull => engine.isHeatFull;
@@ -323,6 +335,16 @@ class ForgeSession {
     _level,
     bonus: timingBonus + charms.successBonus(_level),
     destroyBonus: charms.destroyBonus(_level),
+    adjust: _adjustOdds,
+  );
+
+  /// 확률 모양을 바꾸는 부적(쇠사슬, 담금질 기름, 불붙은 숯, 용의 숨결, 별똥별)을 넣는다.
+  EnhanceOdds _adjustOdds(EnhanceOdds odds) => charms.adjustOdds(
+    odds,
+    level: _level,
+    day: _day,
+    heatFull: engine.isHeatFull,
+    maxLevel: table.maxLevel,
   );
 
   /// 다음 시도에 부적이 더하는 성공 보정(%p). 화면 안내에 쓴다.
@@ -367,7 +389,8 @@ class ForgeSession {
   /// 손님이 맡기려는 무기가 모루 위에 올라와서, 받기 전에도 확률을 볼 수 있다.
   void callNextCustomer() {
     if (_offer != null || _order != null || _day == 0) return;
-    if (recordsOfDay(_day).length >= customersPerDay || isBroke) return;
+    if (recordsOfDay(_day).length >= customersToday || isBroke) return;
+    _undo = null;
     final next = customers.next(_day);
     _offer = next;
     _level = next.startLevel;
@@ -385,6 +408,8 @@ class ForgeSession {
     _level = offer.startLevel;
     _hasWeapon = true;
     _orderSpent = 0;
+    _undo = null;
+    charms.startOrder();
     // 도박사의 주사위: 첫 시도 전에 눈을 굴려 보여 준다.
     charms.rollDiceIfNeeded();
   }
@@ -411,6 +436,7 @@ class ForgeSession {
   /// 목표에 아직 못 닿았으면 아무것도 하지 않는다.
   void deliver() {
     if (!isAtDecision) return;
+    _undo = null;
     _finishOrder(OrderOutcome.delivered);
   }
 
@@ -418,6 +444,7 @@ class ForgeSession {
   /// 골드가 모자라 더 두드릴 수 없을 때 주문을 끝내는 길이기도 하다.
   void giveUp() {
     if (_order == null) return;
+    _undo = null;
     _hasWeapon = false;
     _finishOrder(OrderOutcome.gaveUp);
   }
@@ -433,6 +460,8 @@ class ForgeSession {
       case OrderOutcome.destroyed:
         final penalty = charms.penaltyFor(order);
         change = insurancePayout ?? -(penalty < _gold ? penalty : _gold);
+        // 연금술사의 돌: 부서진 단계 × 10골드(위약금은 그대로 낸다).
+        change += charms.scrapGoldFor(_level);
       case OrderOutcome.gaveUp:
         change = -giveUpPenalty;
       case OrderOutcome.rejected:
@@ -462,15 +491,38 @@ class ForgeSession {
   /// 두드릴 수 없는 상태면 null(퍼펙트 연속 기록도 건드리지 않는다).
   TimingResult? judgeTiming(Duration elapsed) {
     if (!canHammer) return null;
-    return timing.judge(elapsed, gaugePeriod);
+    final t = timing.judge(elapsed, gaugePeriod);
+    // 굵은 장갑: 빗나감을 보통(보정 0)으로 바꾼다. 자리는 그대로 둬서 어디를 눌렀는지는 보인다.
+    if (t.grade == TimingGrade.miss && charms.missToNormal) {
+      return TimingResult(
+        grade: TimingGrade.normal,
+        comboBonus: 0,
+        position: t.position,
+        auto: t.auto,
+      );
+    }
+    return t;
   }
+
+  /// 지금 화면에 그릴 게이지 표시 자리(모래시계가 있으면 퍼펙트 구간에서 느려진다).
+  double markerAt(Duration elapsed) => timing.markerAt(elapsed, gaugePeriod);
 
   /// 타이밍 판정 [t]의 보정을 넣어 망치를 내리친다.
   AttemptResult? strike(TimingResult t) {
     final result = hammer(bonus: t.bonus);
-    if (result != null) _lastTiming = t;
+    if (result != null) {
+      _lastTiming = t;
+      // 불붙은 숯: 퍼펙트가 3번 이어질 때마다 다음 시도 파괴 0%.
+      if (t.grade == TimingGrade.perfect &&
+          !result.isDestroyed &&
+          charms.armShieldIfEarned(timing.perfectStreak)) {
+        _lastCharmNote = _joinNote(_lastCharmNote, '불붙은 숯: 다음 시도는 파괴되지 않아요');
+      }
+    }
     return result;
   }
+
+  static String _joinNote(String? a, String b) => a == null ? b : '$a · $b';
 
   /// 망치를 한 번 내리친다. [bonus]는 성공 확률 보정(%p).
   /// 보통은 [judgeTiming] → [strike] 순서로 쓰고, 이 함수는 보정을 직접 넣을 때 쓴다.
@@ -484,11 +536,21 @@ class ForgeSession {
   AttemptResult? hammer({int bonus = 0}) {
     if (!canHammer) return null;
 
+    // 시간의 모래가 있으면 되돌릴 수 있게 지금 상태를 적어 둔다.
+    _undo = charms.undoLeft > 0 ? _snapshot() : null;
+
     final cost = nextCost; // 부적(숯 한 줌)으로 깎인 비용
+    final guarantee = charms.guaranteeReason(
+      level: _level,
+      day: _day,
+      heatFull: engine.isHeatFull,
+      maxLevel: table.maxLevel,
+    );
     final raw = engine.attempt(
       _level,
       bonus: bonus + charms.successBonus(_level),
       destroyBonus: charms.destroyBonus(_level),
+      adjust: _adjustOdds,
     );
     _gold -= cost;
     _orderSpent += cost;
@@ -499,6 +561,14 @@ class ForgeSession {
     var outcome = raw.outcome;
     var toLevel = raw.toLevel;
     int? insurance;
+    if (guarantee != null) _lastCharmNote = '$guarantee: 반드시 성공!';
+    // 도박왕의 반지: 성공 못 하면 20% 확률로 파괴(원래 파괴가 없는 단계는 그대로).
+    if ((outcome == EnhanceOutcome.keep || outcome == EnhanceOutcome.down) &&
+        charms.rollFailToDestroy(table.stepAt(raw.fromLevel).odds.destroy)) {
+      outcome = EnhanceOutcome.destroy;
+      toLevel = raw.fromLevel;
+      _lastCharmNote = '도박왕의 반지: 실패가 파괴로 바뀌었어요';
+    }
     if (outcome == EnhanceOutcome.success && charms.rollDoubleSuccess()) {
       // 쌍둥이 불꽃: 한 단계 더(최고 단계는 넘지 않는다).
       if (toLevel < table.maxLevel) {
@@ -521,16 +591,35 @@ class ForgeSession {
           if (insurance != null) {
             _lastCharmNote = '녹슨 보험증서: 위약금 대신 $insurance골드를 받았어요';
           }
+          final scrap = charms.scrapGoldFor(raw.fromLevel);
+          if (scrap > 0) {
+            _lastCharmNote = _joinNote(
+              _lastCharmNote,
+              '연금술사의 돌: 부서진 쇠로 $scrap골드',
+            );
+          }
       }
     }
-    charms.afterAttempt(success: outcome == EnhanceOutcome.success);
+    // 낡은 앞치마: 하락하면 그 망치질 비용을 돌려받는다.
+    var paid = cost;
+    if (outcome == EnhanceOutcome.down && charms.refundOnDown && cost > 0) {
+      _gold += cost;
+      _orderSpent -= cost;
+      paid = 0;
+      _lastCharmNote = _joinNote(_lastCharmNote, '낡은 앞치마: 비용 $cost골드를 돌려받았어요');
+    }
+    charms.afterAttempt(
+      success: outcome == EnhanceOutcome.success,
+      keep: outcome == EnhanceOutcome.keep,
+      day: _day,
+    );
 
     final result = AttemptResult(
       fromLevel: raw.fromLevel,
       toLevel: toLevel,
       outcome: outcome,
       odds: raw.odds,
-      cost: cost,
+      cost: paid,
       heatBonusUsed: raw.heatBonusUsed,
       roll: raw.roll,
     );
@@ -550,6 +639,65 @@ class ForgeSession {
   }
 
   // ───────────────────────── 부적 ─────────────────────────
+
+  // ───────────────────────── 되돌리기(시간의 모래) ─────────────────────────
+
+  /// 방금 망치질을 되돌릴 수 있는지(시간의 모래가 남았고, 그 뒤로 다른 행동을 안 했을 때).
+  bool get canUndo => _undo != null && charms.undoLeft > 0;
+
+  /// 방금 망치질을 없던 일로 한다. 비용도 돌려받는다(판당 1번).
+  /// 파괴로 주문이 끝났어도 그 주문이 되살아난다. 되돌렸으면 true.
+  bool undoLast() {
+    final snap = _undo;
+    if (snap == null || charms.undoLeft <= 0) return false;
+    _gold = snap.gold;
+    _level = snap.level;
+    _hasWeapon = snap.hasWeapon;
+    _order = snap.order;
+    _orderSpent = snap.orderSpent;
+    _hammerCount = snap.hammerCount;
+    _bestLevel = snap.bestLevel;
+    _records.removeRange(snap.recordCount, _records.length);
+    _lastResult = null;
+    _lastTiming = null;
+    engine.restoreHeat(snap.heat);
+    charms.restore(snap.charms);
+    charms.useUndo();
+    _undo = null;
+    _lastCharmNote = '시간의 모래: 방금 시도를 되돌렸어요';
+    return true;
+  }
+
+  _Snapshot _snapshot() => _Snapshot(
+    gold: _gold,
+    level: _level,
+    hasWeapon: _hasWeapon,
+    order: _order,
+    orderSpent: _orderSpent,
+    hammerCount: _hammerCount,
+    bestLevel: _bestLevel,
+    recordCount: _records.length,
+    heat: engine.failStreak,
+    charms: charms.memo(),
+  );
+
+  // ───────────────────────── 하루 정산 ─────────────────────────
+
+  /// 하루를 마감할 때 한 번 부른다. 비밀 금고 이자를 더하고 그 값을 돌려준다.
+  /// 같은 날 두 번 불러도 한 번만 받는다.
+  int settleDay() {
+    if (_day == 0) return 0;
+    final done = _interest[_day];
+    if (done != null) return done;
+    final interest = charms.interestFor(_gold);
+    _gold += interest;
+    _interest[_day] = interest;
+    _undo = null;
+    return interest;
+  }
+
+  /// [day]일째 받은 이자(없으면 0).
+  int interestOn(int day) => _interest[day] ?? 0;
 
   /// 영업 밖에서 골드를 더하거나 뺀다(부적 상점에서 사고팔기, 10단계).
   /// 골드는 0 아래로 내려가지 않는다. 바뀐 만큼을 돌려준다.
@@ -574,6 +722,7 @@ class ForgeSession {
   }
 
   void _afterCharmsChanged() {
+    _undo = null;
     _applyTimingCharms();
     if (_order != null && canHammer) charms.rollDiceIfNeeded();
   }
@@ -581,10 +730,42 @@ class ForgeSession {
   /// 타이밍에 닿는 부적(정 맞은 모루, 대장장이의 혼)을 게이지 규칙에 반영한다.
   void _applyTimingCharms() {
     final factor = charms.perfectWidthFactor;
-    timing.zones = factor == 1
-        ? _baseZones
-        : _baseZones.withPerfectScaled(factor);
+    var zones = factor == 1 ? _baseZones : _baseZones.withPerfectScaled(factor);
+    // 수습생의 메모: 좋음 구역을 넓힌다(넓어진 만큼 빗나감이 준다).
+    final goodFactor = charms.goodWidthFactor;
+    if (goodFactor != 1) zones = zones.withGoodScaled(goodFactor);
+    timing.zones = zones;
+    timing.perfectSlowdown = charms.perfectSlowdown;
+    // 풀무: 열기 게이지가 실패 한 번 덜 해도 찬다.
+    engine.heatStreakReduce = charms.heatStreakReduce;
     // 상한을 없앤다는 것은 사실상 아주 큰 수로 둔다는 뜻이다.
     timing.comboCap = charms.comboUncapped ? 1 << 20 : _baseComboCap;
   }
+}
+
+/// 되돌리기용으로 적어 둔 영업 상태 한 장.
+class _Snapshot {
+  const _Snapshot({
+    required this.gold,
+    required this.level,
+    required this.hasWeapon,
+    required this.order,
+    required this.orderSpent,
+    required this.hammerCount,
+    required this.bestLevel,
+    required this.recordCount,
+    required this.heat,
+    required this.charms,
+  });
+
+  final int gold;
+  final int level;
+  final bool hasWeapon;
+  final Order? order;
+  final int orderSpent;
+  final int hammerCount;
+  final int bestLevel;
+  final int recordCount;
+  final int heat;
+  final LoadoutMemo charms;
 }

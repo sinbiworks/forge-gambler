@@ -136,6 +136,8 @@ class _ForgeScreenState extends State<ForgeScreen> {
 
   /// '마감': 오늘 영업을 끝내고 하루 정산 화면으로 바꿔 끼운다.
   void _closeDay() {
+    // 비밀 금고 이자 같은 하루 정산을 한 번 한다(같은 날 두 번 불러도 한 번만).
+    _run.session?.settleDay();
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
 
@@ -257,10 +259,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   void _updateMarker() {
     // 판정이 난 0.3초 동안은 표시가 맞은 자리에 멈춰 있다.
     if (_pending != null) return;
-    _marker.value = HammerTiming.positionAt(
-      _clock() - _gaugeStart,
-      _s.gaugePeriod,
-    );
+    // 모래시계 부적이 있으면 퍼펙트 구간에서 느려진다(판정도 같은 자리를 쓴다).
+    _marker.value = _s.markerAt(_clock() - _gaugeStart);
   }
 
   /// 망치 버튼에 손가락이 닿은 순간. 타이밍을 판정하고 0.3초 뒤 결과를 공개한다.
@@ -442,8 +442,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 _TopBar(
                   dayLabel: widget.run.dayLabel,
                   gold: _s.gold,
-                  customers:
-                      '손님 ${_s.customersSeenToday}/${ForgeSession.customersPerDay}',
+                  customers: '손님 ${_s.customersSeenToday}/${_s.customersToday}',
                 ),
                 const SizedBox(height: 10),
                 _CustomerCard(session: _s),
@@ -462,7 +461,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 const SizedBox(height: 10),
                 _HeatGauge(
                   heat: _s.heat,
-                  max: _s.table.heatFailStreak,
+                  max: _s.heatMax,
                   bonus: _s.table.heatBonus,
                 ),
                 const SizedBox(height: 10),
@@ -725,7 +724,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             onPressed: _onHammer,
           ),
           // 오른쪽에도 같은 폭을 비워 망치가 화면 가운데에 오게 한다.
-          const SizedBox(width: small + 12),
+          // 시간의 모래가 있으면 그 자리에 [되돌리기]를 둔다.
+          const SizedBox(width: 12),
+          if (_s.canUndo) _undoButton(small) else const SizedBox(width: small),
         ],
       );
     }
@@ -759,7 +760,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       );
     }
 
-    return _dimButton(
+    final next = _dimButton(
       key: const ValueKey('next-customer'),
       label: '다음 손님',
       subLabel: summary,
@@ -767,7 +768,27 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       enabled: !_locked,
       onPressed: _onNextCustomer,
     );
+    // 파괴로 주문이 끝난 직후에도 시간의 모래로 되돌릴 수 있다.
+    if (!_s.canUndo) return next;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [next, const SizedBox(width: 12), _undoButton(64)],
+    );
   }
+
+  /// 시간의 모래: 방금 망치질을 되돌리는 작은 버튼(판당 1번).
+  Widget _undoButton(double width) => _dimButton(
+    key: const ValueKey('undo'),
+    label: '되돌리기',
+    width: width,
+    fontSize: 13,
+    enabled: !_locked && _pending == null,
+    color: Palette.stoneLight,
+    onPressed: () => setState(() {
+      _s.undoLast();
+      _syncGauge();
+    }),
+  );
 
   /// 덜 눈에 띄는 어두운 버튼(거절, 포기, 다음 손님 등).
   Widget _dimButton({

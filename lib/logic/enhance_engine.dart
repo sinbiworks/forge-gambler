@@ -77,14 +77,24 @@ class EnhanceEngine {
 
   int _failStreak = 0;
 
+  /// 열기 게이지가 차는 데 필요한 실패 횟수를 줄이는 값(부적 '풀무', 10-1단계).
+  /// 0이면 확률표 그대로(3번). 1이면 2번만 실패해도 가득 찬다. 최소 1번은 남긴다.
+  int heatStreakReduce = 0;
+
   /// 지금까지 성공하지 못한 시도가 몇 번 이어졌는지(열기 게이지).
   int get failStreak => _failStreak;
+
+  /// 열기 게이지가 가득 차는 실패 횟수(부적 반영). 화면의 게이지 칸 수로도 쓴다.
+  int get heatThreshold => max(1, table.heatFailStreak - heatStreakReduce);
+
+  /// 열기 게이지를 [streak]으로 되돌린다. '시간의 모래'(되돌리기, 10-1단계)가 쓴다.
+  void restoreHeat(int streak) => _failStreak = max(0, streak);
 
   /// 열기 게이지가 차서 다음 시도에 보너스가 들어가는지.
   ///
   /// 기획안: 성공하지 못한 시도가 3번 이어지면 다음 시도 성공 +5%p,
   /// 성공하면 게이지 초기화. 운이 한쪽으로 쏠려 앱을 지우는 일을 줄이는 장치다.
-  bool get isHeatFull => _failStreak >= table.heatFailStreak;
+  bool get isHeatFull => _failStreak >= heatThreshold;
 
   /// 새 판을 시작할 때처럼 열기 게이지를 비운다.
   void resetHeat() => _failStreak = 0;
@@ -96,19 +106,37 @@ class EnhanceEngine {
   /// 열기 게이지 보너스는 엔진이 알아서 더한다.
   /// [destroyBonus]는 파괴 확률을 올리는 부적(붉은 달)의 값(%p)이다.
   /// 성공 보정을 먼저 넣고(파괴부터 깎임), 그다음 파괴를 올린다.
-  EnhanceOdds previewOdds(int level, {int bonus = 0, int destroyBonus = 0}) {
+  /// [adjust]가 있으면 마지막에 한 번 더 바꾼다. 부적처럼 "하락의 절반을 유지로",
+  /// "다음 시도는 반드시 성공" 같은 규칙을 엔진이 몰라도 끼울 수 있게 한 자리다.
+  EnhanceOdds previewOdds(
+    int level, {
+    int bonus = 0,
+    int destroyBonus = 0,
+    EnhanceOdds Function(EnhanceOdds odds)? adjust,
+  }) {
     final base = table.stepAt(level).odds;
     final heat = isHeatFull ? table.heatBonus : 0;
-    return base
+    final odds = base
         .withSuccessBonus(bonus + heat, maxSuccess: table.maxSuccess)
         .withDestroyBonus(destroyBonus);
+    return adjust == null ? odds : adjust(odds);
   }
 
   /// [level]의 무기를 한 번 두드린다.
-  AttemptResult attempt(int level, {int bonus = 0, int destroyBonus = 0}) {
+  AttemptResult attempt(
+    int level, {
+    int bonus = 0,
+    int destroyBonus = 0,
+    EnhanceOdds Function(EnhanceOdds odds)? adjust,
+  }) {
     final step = table.stepAt(level);
     final heatUsed = isHeatFull;
-    final odds = previewOdds(level, bonus: bonus, destroyBonus: destroyBonus);
+    final odds = previewOdds(
+      level,
+      bonus: bonus,
+      destroyBonus: destroyBonus,
+      adjust: adjust,
+    );
 
     // 0~99 중 하나를 뽑아, 확률 구간에 따라 결과를 정한다.
     // 예) 성공 55, 유지 20, 하락 20, 파괴 5 →

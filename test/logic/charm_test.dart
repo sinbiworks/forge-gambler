@@ -75,15 +75,20 @@ ForgeSession sessionWith(
 
 void main() {
   group('부적 목록(charms.json)', () {
-    test('기획안 MVP 15장: 일반 5, 희귀 6, 전설 4, 슬롯 5칸', () {
-      expect(catalog.charms, hasLength(15));
+    test('부적 40장(10-1단계): 일반 14, 희귀 12, 에픽 8, 전설 6, 슬롯 5칸', () {
+      expect(catalog.charms, hasLength(40));
       expect(catalog.slots, 5);
       int count(CharmRarity r) =>
           catalog.charms.where((c) => c.rarity == r).length;
-      expect(count(CharmRarity.common), 5);
-      expect(count(CharmRarity.rare), 6);
-      expect(count(CharmRarity.legendary), 4);
-      expect(catalog.charms.map((c) => c.name), [
+      expect(count(CharmRarity.common), 14);
+      expect(count(CharmRarity.rare), 12);
+      expect(count(CharmRarity.epic), 8);
+      expect(count(CharmRarity.legendary), 6);
+    });
+
+    test('처음 열린 부적은 기획안 MVP 15장 그대로, 새 25장은 잠겨 있다', () {
+      expect(catalog.startingUnlocked, hasLength(15));
+      expect(catalog.startingUnlocked.map((c) => c.name), [
         '숯 한 줌',
         '정 맞은 모루',
         '고양이 발바닥',
@@ -105,7 +110,7 @@ void main() {
     test('슬롯에 그리는 글자는 모두 한 글자이고 서로 다르다', () {
       final glyphs = catalog.charms.map((c) => c.glyph).toList();
       expect(glyphs.every((g) => g.length == 1), isTrue);
-      expect(glyphs.toSet(), hasLength(15));
+      expect(glyphs.toSet(), hasLength(40));
     });
 
     test('모르는 효과 종류는 바로 알려 준다', () {

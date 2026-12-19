@@ -1,5 +1,5 @@
 {
-  "_설명": "부적 카드 15장. 기획안 '부적 목록 (MVP 15장)' 그대로. 부적 하나는 효과(effects) 목록으로 정의한다. 효과 종류(type)는 lib/logic/charm.dart의 CharmEffectType에 있는 것만 쓸 수 있고, 이미 있는 종류를 조합하면 코드를 고치지 않고 새 부적을 더할 수 있다. glyph는 슬롯에 그리는 한 글자, rarity는 common(일반)·rare(희귀)·legendary(전설).",
+  "_설명": "부적 카드 40장(10-1단계: 기존 15장 + 새 25장, docs/CHARMS.md 2절). 부적 하나는 효과(effects) 목록으로 정의한다. 효과 종류(type)는 lib/logic/charm.dart의 CharmEffectType에 있는 것만 쓸 수 있고, 이미 있는 종류를 조합하면 코드를 고치지 않고 새 부적을 더할 수 있다. glyph는 그림이 없을 때 대신 그리는 한 글자, rarity는 common(일반)·rare(희귀)·epic(에픽)·legendary(전설). locked가 true인 부적은 명성으로 해금(16단계)하기 전까지 상점에 나오지 않는다.",
   "slots": 5,
   "charms": [
     {
@@ -8,7 +8,13 @@
       "glyph": "숯",
       "rarity": "common",
       "text": "망치질 비용 -1골드 (최소 1골드)",
-      "effects": [{ "type": "costDelta", "value": -1, "min": 1 }]
+      "effects": [
+        {
+          "type": "costDelta",
+          "value": -1,
+          "min": 1
+        }
+      ]
     },
     {
       "id": "true_anvil",
@@ -16,7 +22,12 @@
       "glyph": "모",
       "rarity": "common",
       "text": "퍼펙트 판정 폭이 50% 넓어져요",
-      "effects": [{ "type": "perfectWidth", "percent": 50 }]
+      "effects": [
+        {
+          "type": "perfectWidth",
+          "percent": 50
+        }
+      ]
     },
     {
       "id": "cat_paw",
@@ -24,7 +35,12 @@
       "glyph": "발",
       "rarity": "common",
       "text": "하루 첫 파괴를 하락으로 바꿔요",
-      "effects": [{ "type": "destroyToDown", "perDay": 1 }]
+      "effects": [
+        {
+          "type": "destroyToDown",
+          "perDay": 1
+        }
+      ]
     },
     {
       "id": "regular_ledger",
@@ -32,7 +48,13 @@
       "glyph": "장",
       "rarity": "common",
       "text": "동네 주민 보수 +50%",
-      "effects": [{ "type": "payPercent", "percent": 50, "customer": "villager" }]
+      "effects": [
+        {
+          "type": "payPercent",
+          "percent": 50,
+          "customer": "villager"
+        }
+      ]
     },
     {
       "id": "cold_bucket",
@@ -40,7 +62,13 @@
       "glyph": "물",
       "rarity": "common",
       "text": "실패가 2번 이어지면 다음 시도 성공 +6%p",
-      "effects": [{ "type": "failStreakBonus", "streak": 2, "bonus": 6 }]
+      "effects": [
+        {
+          "type": "failStreakBonus",
+          "streak": 2,
+          "bonus": 6
+        }
+      ]
     },
     {
       "id": "loan_stamp",
@@ -49,17 +77,28 @@
       "rarity": "rare",
       "text": "위약금 -50%, 대신 모든 보수 -10%",
       "effects": [
-        { "type": "penaltyPercent", "percent": -50 },
-        { "type": "payPercent", "percent": -10 }
+        {
+          "type": "penaltyPercent",
+          "percent": -50
+        },
+        {
+          "type": "payPercent",
+          "percent": -10
+        }
       ]
     },
     {
       "id": "twin_flame",
       "name": "쌍둥이 불꽃",
       "glyph": "쌍",
-      "rarity": "rare",
+      "rarity": "epic",
       "text": "성공할 때 10% 확률로 2단계 올라요",
-      "effects": [{ "type": "doubleSuccess", "chance": 10 }]
+      "effects": [
+        {
+          "type": "doubleSuccess",
+          "chance": 10
+        }
+      ]
     },
     {
       "id": "gambler_dice",
@@ -67,7 +106,13 @@
       "glyph": "주",
       "rarity": "rare",
       "text": "시도 전에 주사위를 굴려 성공 -10~+10%p. 눈을 보고 두드릴지 정해요",
-      "effects": [{ "type": "dice", "min": -10, "max": 10 }]
+      "effects": [
+        {
+          "type": "dice",
+          "min": -10,
+          "max": 10
+        }
+      ]
     },
     {
       "id": "precise_scale",
@@ -75,15 +120,26 @@
       "glyph": "저",
       "rarity": "rare",
       "text": "수집가 주문의 '정확히' 조건이 ±1단계까지 괜찮아요",
-      "effects": [{ "type": "exactTolerance", "levels": 1 }]
+      "effects": [
+        {
+          "type": "exactTolerance",
+          "levels": 1
+        }
+      ]
     },
     {
       "id": "rusty_insurance",
       "name": "녹슨 보험증서",
       "glyph": "증",
-      "rarity": "rare",
+      "rarity": "epic",
       "text": "파괴되면 위약금 대신 50골드를 받아요 (판당 2번)",
-      "effects": [{ "type": "destroyPayout", "gold": 50, "perRun": 2 }]
+      "effects": [
+        {
+          "type": "destroyPayout",
+          "gold": 50,
+          "perRun": 2
+        }
+      ]
     },
     {
       "id": "giant_hammer",
@@ -91,23 +147,40 @@
       "glyph": "거",
       "rarity": "rare",
       "text": "타이밍 게이지가 20% 느려져요",
-      "effects": [{ "type": "gaugeSlow", "percent": 20 }]
+      "effects": [
+        {
+          "type": "gaugeSlow",
+          "percent": 20
+        }
+      ]
     },
     {
       "id": "red_moon",
       "name": "붉은 달",
       "glyph": "달",
-      "rarity": "legendary",
+      "rarity": "epic",
       "text": "+7 이상을 노리는 시도에서 성공 +10%p, 파괴 +5%p",
-      "effects": [{ "type": "highTargetGamble", "fromTarget": 7, "success": 10, "destroy": 5 }]
+      "effects": [
+        {
+          "type": "highTargetGamble",
+          "fromTarget": 7,
+          "success": 10,
+          "destroy": 5
+        }
+      ]
     },
     {
       "id": "golden_tongs",
       "name": "황금 집게",
       "glyph": "집",
-      "rarity": "legendary",
+      "rarity": "epic",
       "text": "목표를 넘긴 단계의 팁이 2배",
-      "effects": [{ "type": "tipMultiplier", "factor": 2 }]
+      "effects": [
+        {
+          "type": "tipMultiplier",
+          "factor": 2
+        }
+      ]
     },
     {
       "id": "smith_soul",
@@ -115,7 +188,11 @@
       "glyph": "혼",
       "rarity": "legendary",
       "text": "퍼펙트 연속 보너스 상한이 없어져요",
-      "effects": [{ "type": "comboUncapped" }]
+      "effects": [
+        {
+          "type": "comboUncapped"
+        }
+      ]
     },
     {
       "id": "phoenix_ash",
@@ -123,7 +200,381 @@
       "glyph": "재",
       "rarity": "legendary",
       "text": "판당 1번, 파괴된 무기를 한 단계 아래로 되살려요",
-      "effects": [{ "type": "revive", "perRun": 1 }]
+      "effects": [
+        {
+          "type": "revive",
+          "perRun": 1
+        }
+      ]
+    },
+    {
+      "id": "oiled_whetstone",
+      "name": "기름 먹인 숫돌",
+      "glyph": "돌",
+      "rarity": "common",
+      "locked": true,
+      "text": "주문마다 첫 망치질 성공 +5%p",
+      "effects": [
+        {
+          "type": "firstHitBonus",
+          "bonus": 5
+        }
+      ]
+    },
+    {
+      "id": "old_apron",
+      "name": "낡은 앞치마",
+      "glyph": "앞",
+      "rarity": "common",
+      "locked": true,
+      "text": "하락하면 그 망치질 비용을 돌려받아요",
+      "effects": [
+        {
+          "type": "refundOnDown"
+        }
+      ]
+    },
+    {
+      "id": "lucky_horseshoe",
+      "name": "행운의 편자",
+      "glyph": "편",
+      "rarity": "common",
+      "locked": true,
+      "text": "유지가 나오면 다음 시도 성공 +3%p (쌓이지 않아요)",
+      "effects": [
+        {
+          "type": "afterHoldBonus",
+          "bonus": 3
+        }
+      ]
+    },
+    {
+      "id": "adventurer_map",
+      "name": "모험가 지도",
+      "glyph": "지",
+      "rarity": "common",
+      "locked": true,
+      "text": "모험가 보수 +40%",
+      "effects": [
+        {
+          "type": "payPercent",
+          "percent": 40,
+          "customer": "adventurer"
+        }
+      ]
+    },
+    {
+      "id": "knight_crest",
+      "name": "기사단 휘장",
+      "glyph": "휘",
+      "rarity": "common",
+      "locked": true,
+      "text": "기사 보수 +30%",
+      "effects": [
+        {
+          "type": "payPercent",
+          "percent": 30,
+          "customer": "knight"
+        }
+      ]
+    },
+    {
+      "id": "thick_gloves",
+      "name": "굵은 장갑",
+      "glyph": "갑",
+      "rarity": "common",
+      "locked": true,
+      "text": "빗나감 판정이 보통(보정 0)으로 바뀌어요",
+      "effects": [
+        {
+          "type": "missToNormal"
+        }
+      ]
+    },
+    {
+      "id": "bellows",
+      "name": "풀무",
+      "glyph": "풀",
+      "rarity": "common",
+      "locked": true,
+      "text": "열기 게이지가 실패 1번 덜 해도 가득 차요",
+      "effects": [
+        {
+          "type": "heatFaster",
+          "steps": 1
+        }
+      ]
+    },
+    {
+      "id": "coin_pouch",
+      "name": "동전 주머니",
+      "glyph": "전",
+      "rarity": "common",
+      "locked": true,
+      "text": "납품할 때마다 +5골드",
+      "effects": [
+        {
+          "type": "deliverBonusGold",
+          "gold": 5
+        }
+      ]
+    },
+    {
+      "id": "apprentice_note",
+      "name": "수습생의 메모",
+      "glyph": "메",
+      "rarity": "common",
+      "locked": true,
+      "text": "좋음 판정 폭이 30% 넓어져요",
+      "effects": [
+        {
+          "type": "goodWidth",
+          "percent": 30
+        }
+      ]
+    },
+    {
+      "id": "iron_chain",
+      "name": "쇠사슬",
+      "glyph": "사",
+      "rarity": "rare",
+      "locked": true,
+      "text": "하락 확률의 절반이 유지로 바뀌어요",
+      "effects": [
+        {
+          "type": "downToHoldPercent",
+          "percent": 50
+        }
+      ]
+    },
+    {
+      "id": "quench_oil",
+      "name": "담금질 기름",
+      "glyph": "기",
+      "rarity": "rare",
+      "locked": true,
+      "text": "+4~+6을 노리는 시도에서 파괴 -3%p (유지로)",
+      "effects": [
+        {
+          "type": "destroyReduceRange",
+          "fromTarget": 4,
+          "toTarget": 6,
+          "points": 3
+        }
+      ]
+    },
+    {
+      "id": "shady_contract",
+      "name": "수상한 계약서",
+      "glyph": "계",
+      "rarity": "rare",
+      "locked": true,
+      "text": "모든 보수 +30%, 대신 위약금 +50%",
+      "effects": [
+        {
+          "type": "payPercent",
+          "percent": 30
+        },
+        {
+          "type": "penaltyPercent",
+          "percent": 50
+        }
+      ]
+    },
+    {
+      "id": "hourglass",
+      "name": "모래시계",
+      "glyph": "시",
+      "rarity": "rare",
+      "locked": true,
+      "text": "표시가 퍼펙트 구간을 지날 때 절반 속도로 느려져요",
+      "effects": [
+        {
+          "type": "perfectSlowdown"
+        }
+      ]
+    },
+    {
+      "id": "merchant_scale",
+      "name": "상인의 저울",
+      "glyph": "상",
+      "rarity": "rare",
+      "locked": true,
+      "text": "상점 값 -20%",
+      "effects": [
+        {
+          "type": "shopDiscount",
+          "percent": 20
+        }
+      ]
+    },
+    {
+      "id": "secret_vault",
+      "name": "비밀 금고",
+      "glyph": "금",
+      "rarity": "rare",
+      "locked": true,
+      "text": "하루 정산 때 가진 골드의 5% 이자 (최대 30골드)",
+      "effects": [
+        {
+          "type": "dailyInterest",
+          "percent": 5,
+          "max": 30
+        }
+      ]
+    },
+    {
+      "id": "regular_card",
+      "name": "단골 명함",
+      "glyph": "명",
+      "rarity": "rare",
+      "locked": true,
+      "text": "하루 손님 +1명",
+      "effects": [
+        {
+          "type": "extraCustomer",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "forge_cat",
+      "name": "대장간 고양이",
+      "glyph": "냥",
+      "rarity": "rare",
+      "locked": true,
+      "text": "하루 2번까지 거절해도 평판이 줄지 않아요 (평판은 곧 열려요)",
+      "effects": [
+        {
+          "type": "freeReject",
+          "perDay": 2
+        }
+      ]
+    },
+    {
+      "id": "black_anvil",
+      "name": "흑철 모루",
+      "glyph": "흑",
+      "rarity": "epic",
+      "locked": true,
+      "text": "망치질 비용 +2골드, 모든 시도 성공 +5%p",
+      "effects": [
+        {
+          "type": "costDelta",
+          "value": 2
+        },
+        {
+          "type": "successFlat",
+          "bonus": 5
+        }
+      ]
+    },
+    {
+      "id": "burning_coal",
+      "name": "불붙은 숯",
+      "glyph": "불",
+      "rarity": "epic",
+      "locked": true,
+      "text": "퍼펙트 3연속마다 다음 시도 파괴 0%",
+      "effects": [
+        {
+          "type": "comboShield",
+          "streak": 3
+        }
+      ]
+    },
+    {
+      "id": "royal_oath",
+      "name": "왕의 서약",
+      "glyph": "왕",
+      "rarity": "epic",
+      "locked": true,
+      "text": "왕실 주문 보수 2배, 위약금도 2배 (왕실 주문은 곧 열려요)",
+      "effects": [
+        {
+          "type": "payPercent",
+          "percent": 100,
+          "customer": "royal"
+        },
+        {
+          "type": "penaltyPercent",
+          "percent": 100,
+          "customer": "royal"
+        }
+      ]
+    },
+    {
+      "id": "alchemist_stone",
+      "name": "연금술사의 돌",
+      "glyph": "연",
+      "rarity": "epic",
+      "locked": true,
+      "text": "무기가 파괴되면 그 단계 × 10골드를 받아요 (위약금은 그대로)",
+      "effects": [
+        {
+          "type": "scrapGold",
+          "perLevel": 10
+        }
+      ]
+    },
+    {
+      "id": "dragon_breath",
+      "name": "용의 숨결",
+      "glyph": "용",
+      "rarity": "legendary",
+      "locked": true,
+      "text": "열기 게이지가 가득 차면 다음 시도는 반드시 성공 (+10 시도는 빼고)",
+      "effects": [
+        {
+          "type": "heatGuarantee",
+          "maxTarget": 9
+        }
+      ]
+    },
+    {
+      "id": "sands_of_time",
+      "name": "시간의 모래",
+      "glyph": "간",
+      "rarity": "legendary",
+      "locked": true,
+      "text": "판당 1번, 방금 시도를 없던 일로 (결과 취소, 비용 돌려받음)",
+      "effects": [
+        {
+          "type": "undo",
+          "perRun": 1
+        }
+      ]
+    },
+    {
+      "id": "gambler_ring",
+      "name": "도박왕의 반지",
+      "glyph": "반",
+      "rarity": "legendary",
+      "locked": true,
+      "text": "성공하면 20% 확률로 2단계, 실패하면 20% 확률로 파괴 (파괴 없는 단계는 그대로)",
+      "effects": [
+        {
+          "type": "doubleSuccess",
+          "chance": 20
+        },
+        {
+          "type": "failToDestroy",
+          "chance": 20
+        }
+      ]
+    },
+    {
+      "id": "shooting_star",
+      "name": "별똥별",
+      "glyph": "별",
+      "rarity": "legendary",
+      "locked": true,
+      "text": "매일 첫 시도는 반드시 성공",
+      "effects": [
+        {
+          "type": "dailyFirstGuarantee"
+        }
+      ]
     }
   ]
 }

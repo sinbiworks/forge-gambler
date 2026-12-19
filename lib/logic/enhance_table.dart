@@ -117,6 +117,41 @@ class EnhanceOdds {
     );
   }
 
+  /// 하락 확률의 [percent]%를 유지로 옮긴 새 확률(부적 '쇠사슬', 10-1단계).
+  /// 옮기는 양은 내림한다(하락 5%의 절반 → 2%p).
+  EnhanceOdds withDownToKeep(int percent) {
+    if (percent <= 0 || down == 0) return this;
+    final move = down * percent.clamp(0, 100) ~/ 100;
+    return EnhanceOdds(
+      success: success,
+      keep: keep + move,
+      down: down - move,
+      destroy: destroy,
+    );
+  }
+
+  /// 파괴 확률을 [points]%p만큼 유지로 옮긴 새 확률(담금질 기름, 불붙은 숯).
+  /// 파괴보다 많이 옮기지는 않는다.
+  EnhanceOdds withDestroyToKeep(int points) {
+    if (points <= 0 || destroy == 0) return this;
+    final move = points < destroy ? points : destroy;
+    return EnhanceOdds(
+      success: success,
+      keep: keep + move,
+      down: down,
+      destroy: destroy - move,
+    );
+  }
+
+  /// 반드시 성공하는 확률(성공 100%). 용의 숨결·별똥별처럼 성공을 보장하는 부적이 쓴다.
+  /// 성공 상한(95%)을 일부러 넘기는 유일한 길이다.
+  static const EnhanceOdds guaranteed = EnhanceOdds(
+    success: 100,
+    keep: 0,
+    down: 0,
+    destroy: 0,
+  );
+
   @override
   String toString() => '성공 $success% · 유지 $keep% · 하락 $down% · 파괴 $destroy%';
 

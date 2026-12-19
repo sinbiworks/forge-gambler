@@ -89,6 +89,10 @@ class RunState {
       shop?.buy(session, charm, day: day, discardIndex: discardIndex) ??
       BuyResult.noSession;
 
+  /// [charm]의 지금 값(상인의 저울 같은 할인 반영). 상점이 없으면 등급 값.
+  int priceOf(Charm charm) =>
+      shop?.priceOf(charm, session) ?? charm.rarity.price;
+
   /// [index]번 칸의 부적을 판다. 받은 골드, 팔 수 없으면 null.
   int? sellCharm(int index) => shop?.sell(session, index);
 }
