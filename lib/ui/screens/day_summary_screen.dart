@@ -13,7 +13,7 @@ import 'result_screen.dart';
 /// 오늘 손익과 가진 골드를 보여 주고, 다음으로 갈 곳을 고른다.
 /// - 마지막 날이 아니면: 부적 상점 또는 바로 다음 날 영업
 ///   (3일째는 떠돌이 상인도 찾아온다. 상인을 만나지 않고 넘어가면 상인은 떠난다)
-/// - 마지막 날이면: 결과 화면(성공)
+/// - 마지막 날이면: 결과 화면(왕실 주문을 납품했으면 성공, 못 했으면 실패)
 /// 평판 변화는 13단계에서 더한다.
 class DaySummaryScreen extends StatelessWidget {
   const DaySummaryScreen({super.key, required this.run});
@@ -53,15 +53,19 @@ class DaySummaryScreen extends StatelessWidget {
           MenuButton(
             label: '결과 보기',
             primary: true,
-            onPressed: () => Navigator.pushReplacementNamed(
-              context,
-              Routes.result,
-              arguments: ResultArgs(
-                success: true,
-                run: run,
-                reason: '${run.mode.days}일 영업을 모두 마쳤어요',
-              ),
-            ),
+            onPressed: () {
+              // 왕실 주문 결과로 판의 성공·실패를 정한다(평판도 여기서 한 번 반영).
+              final outcome = run.finishRun();
+              Navigator.pushReplacementNamed(
+                context,
+                Routes.result,
+                arguments: ResultArgs(
+                  success: outcome.success,
+                  run: run,
+                  reason: outcome.reason,
+                ),
+              );
+            },
           )
         else ...[
           // 3일째 마감 뒤에는 떠돌이 상인이 찾아온다(그냥 지나가도 된다).

@@ -61,6 +61,22 @@ class CustomerPortraitPainter extends CustomPainter {
     'AAaaAAAAaaAA',
   ];
 
+  // 왕실 사자: 금관(C, c)과 붉은 보석(J), 흰 머리·수염(B), 보랏빛 망토(P, p)에 금 깃
+  static const List<String> _royal = [
+    '..C..CC..C..',
+    '..CCCCCCCC..',
+    '..CcCJJCcC..',
+    '.BBSSSSSSBB.',
+    '.BSSSSSSSSB.',
+    '.SSESSSSESS.',
+    '.SSSSSSSSSS.',
+    '.sSSSMMSSSs.',
+    '..BBSSSSBB..',
+    '...BBBBBB...',
+    '.PPPCCCCPPP.',
+    'PPpPPPPPPpPP',
+  ];
+
   static const Map<String, Color> _colors = {
     'S': Color(0xFFF2C39A),
     's': Color(0xFFC98E63),
@@ -80,12 +96,19 @@ class CustomerPortraitPainter extends CustomPainter {
     'F': Color(0xFFE5484D),
     'A': Color(0xFF9AA2B8),
     'a': Color(0xFF6A7088),
+    'C': Color(0xFFF2C14E),
+    'c': Color(0xFFB8862B),
+    'J': Color(0xFFD6334A),
+    'B': Color(0xFFE9E4D8),
+    'P': Color(0xFF7A3FA0),
+    'p': Color(0xFF55286F),
   };
 
   List<String> get _map => switch (kind) {
     CustomerKind.villager => _villager,
     CustomerKind.adventurer => _adventurer,
     CustomerKind.knight => _knight,
+    CustomerKind.royal => _royal,
   };
 
   @override

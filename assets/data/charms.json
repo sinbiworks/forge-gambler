@@ -489,7 +489,7 @@
       "glyph": "왕",
       "rarity": "epic",
       "locked": true,
-      "text": "왕실 주문 보수 2배, 위약금도 2배 (왕실 주문은 곧 열려요)",
+      "text": "왕실 주문 보수 2배, 위약금도 2배",
       "effects": [
         {
           "type": "payPercent",

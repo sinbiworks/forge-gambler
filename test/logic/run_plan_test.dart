@@ -116,13 +116,20 @@ void main() {
   });
 
   group('영업에 판 구성 적용', () {
-    test('날마다 받는 손님 수를 판 구성에서 가져온다(5일째는 보통 손님 2명)', () {
+    test('날마다 받는 손님 수를 판 구성에서 가져온다(5일째는 보통 손님 2명 + 왕실 주문)', () {
       final s = newSession();
       for (var d = 1; d <= 5; d++) {
         s.startDay(d);
         expect(s.customersToday, d == 5 ? 2 : 3, reason: '$d일째');
         rejectAll(s);
         expect(s.recordsOfDay(d), hasLength(s.customersToday));
+        if (d == 5) {
+          // 5일째는 보통 손님 2명 뒤에 왕실 주문(12단계)이 남아 있다.
+          expect(s.offer!.isRoyal, isTrue);
+          expect(s.isDayDone, isFalse);
+          s.acceptOffer();
+          s.giveUp();
+        }
         expect(s.isDayDone, isTrue);
       }
     });

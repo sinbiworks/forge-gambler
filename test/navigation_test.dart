@@ -102,7 +102,7 @@ void main() {
     }
   });
 
-  testWidgets('5일 영업을 끝내면 결과 화면에서 성공을 보고 홈으로 돌아온다', (tester) async {
+  testWidgets('5일 영업 끝에 왕실 주문을 포기하면 결과 화면에서 실패를 보고 홈으로 돌아온다', (tester) async {
     await startApp(tester);
     await tapText(tester, '시작하기');
     await tapText(tester, '영업 시작');
@@ -134,13 +134,27 @@ void main() {
     for (var day = 1; day <= 5; day++) {
       expect(textOf(tester, 'day'), '$day/5일');
       await rejectRest(tester);
-      // 5일째는 손님 2명(그 뒤 왕실 주문은 12단계).
-      expect(textOf(tester, 'customer-count'), day == 5 ? '손님 2/2' : '손님 3/3');
+      if (day == 5) {
+        // 5일째는 손님 2명 뒤에 왕실 주문. 왕실 주문은 거절할 수 없다.
+        expect(textOf(tester, 'customer-count'), '손님 3/3');
+        expect(textOf(tester, 'customer-name'), '왕실 주문');
+        expect(find.byKey(const ValueKey('royal-no-reject')), findsOneWidget);
+        expect(find.byKey(const ValueKey('royal-rule')), findsOneWidget);
+        await tester.tap(find.text('받기'));
+        await tester.pump();
+        await tapText(tester, '포기');
+        await tester.tap(find.byKey(const ValueKey('give-up-confirm')));
+        await wait(tester);
+      } else {
+        expect(textOf(tester, 'customer-count'), '손님 3/3');
+      }
       await tapText(tester, '마감');
       expect(onTop(DaySummaryScreen), findsOneWidget);
       expect(find.text('$day/5일 마감'), findsOneWidget);
-      // 골드는 날을 넘겨도 이어진다.
-      expect(textOf(tester, 'summary-gold'), '가진 골드 $goldAfterOrder');
+      // 골드는 날을 넘겨도 이어진다(5일째는 왕실 주문 포기 위약금을 냈다).
+      if (day < 5) {
+        expect(textOf(tester, 'summary-gold'), '가진 골드 $goldAfterOrder');
+      }
 
       if (day == 2) {
         // 2일째는 부적 상점에 들렀다가 다음 날로 간다.
@@ -161,8 +175,8 @@ void main() {
 
     await tapText(tester, '결과 보기');
     expect(onTop(ResultScreen), findsOneWidget);
-    expect(textOf(tester, 'result-title'), '성공!');
-    expect(textOf(tester, 'result-reason'), '5일 영업을 모두 마쳤어요');
+    expect(textOf(tester, 'result-title'), '실패…');
+    expect(textOf(tester, 'result-reason'), '왕실 주문을 끝내지 못했어요');
 
     await tapText(tester, '홈으로');
     expect(onTop(HomeScreen), findsOneWidget);

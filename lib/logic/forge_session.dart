@@ -15,7 +15,7 @@
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
 // - 평판(하트), 하루 1번 공짜 거절, 폐업: 13단계
-// - 왕실 주문: 12단계 (일차별 손님 수·비중은 11단계에서 [plan]으로 들어왔다)
+// - (일차별 손님 수·비중은 11단계 [plan], 5일째 왕실 주문은 12단계)
 //
 // 부적(9단계): [charms]에 끼운 부적이 비용, 확률, 보수·위약금·팁, 타이밍 게이지,
 // 파괴 결과에 끼어든다. 효과 계산은 charm.dart의 [CharmLoadout]이 하고,
@@ -247,15 +247,41 @@ class ForgeSession {
   int get customersSeenToday =>
       recordsOfDay(_day).length + (_offer != null || _order != null ? 1 : 0);
 
-  /// 오늘 손님을 다 받았는지. 그러면 마감해서 하루 정산으로 간다.
+  /// 오늘 손님을 다 받았는지(왕실 주문이 오는 날은 왕실 주문까지). 그러면 마감해서 하루 정산으로 간다.
   bool get isDayDone =>
       _day > 0 &&
       _offer == null &&
       _order == null &&
-      recordsOfDay(_day).length >= customersToday;
+      recordsOfDay(_day).length >= totalCustomersToday;
 
-  /// 오늘 받는 손님 수: 판 구성의 그날 손님 수 + 단골 명함.
+  /// 오늘 받는 보통 손님 수: 판 구성의 그날 손님 수 + 단골 명함.
   int get customersToday => todayPlan.customers + charms.extraCustomers;
+
+  /// 오늘 오는 손님 전부: 보통 손님 + 왕실 주문(5일째). 화면의 "손님 2/3"에 쓴다.
+  int get totalCustomersToday =>
+      customersToday + (todayPlan.royalOrder ? 1 : 0);
+
+  // ───────────────────────── 왕실 주문(12단계) ─────────────────────────
+
+  /// 지금 손님 카드에 있는 주문이 왕실 주문이면 그 특수 규칙. 아니면 null.
+  RoyalRule? get royalRuleNow => currentOrder?.royalRule;
+
+  /// 이번 판의 왕실 주문 기록(끝난 것). 아직 없으면 null.
+  OrderRecord? get royalRecord {
+    for (final r in _records.reversed) {
+      if (r.order.isRoyal) return r;
+    }
+    return null;
+  }
+
+  /// 왕실 주문을 납품했는지. 아직 끝나지 않았으면 null.
+  bool? get royalDelivered {
+    final r = royalRecord;
+    return r == null ? null : r.outcome == OrderOutcome.delivered;
+  }
+
+  /// 기다리는 손님을 거절할 수 있는지. 왕실 주문은 거절할 수 없다.
+  bool get canReject => _offer != null && !_offer!.isRoyal;
 
   /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
   /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
@@ -325,9 +351,12 @@ class ForgeSession {
 
   /// 다음 한 번의 시도 비용. 최고 단계면 0(두드릴 수 없음).
   /// 숯 한 줌 같은 부적이 있으면 깎인 값이다.
-  int get nextCost => _level < table.maxLevel
-      ? charms.adjustCost(table.stepAt(_level).cost)
-      : 0;
+  int get nextCost {
+    if (_level >= table.maxLevel) return 0;
+    final cost = charms.adjustCost(table.stepAt(_level).cost);
+    // 왕실 주문 특수 규칙 "시도 비용 2배".
+    return royalRuleNow == RoyalRule.doubleCost ? cost * 2 : cost;
+  }
 
   /// 다음 시도에 쓰일 확률(열기 게이지 보너스 포함). 화면의 확률 막대에 쓴다.
   /// 손님 제안을 보는 중에도 보여 줘서 "받을지 말지" 고르는 데 쓰게 한다.
@@ -347,13 +376,35 @@ class ForgeSession {
   );
 
   /// 확률 모양을 바꾸는 부적(쇠사슬, 담금질 기름, 불붙은 숯, 용의 숨결, 별똥별)을 넣는다.
-  EnhanceOdds _adjustOdds(EnhanceOdds odds) => charms.adjustOdds(
-    odds,
-    level: _level,
-    day: _day,
-    heatFull: engine.isHeatFull,
-    maxLevel: table.maxLevel,
-  );
+  /// 왕실 주문 "하락 대신 파괴"는 부적이 모양을 바꾼 뒤에 하락 확률을 통째로 파괴로 옮긴다.
+  EnhanceOdds _adjustOdds(EnhanceOdds odds) {
+    final adjusted = charms.adjustOdds(
+      odds,
+      level: _level,
+      day: _day,
+      heatFull: engine.isHeatFull,
+      maxLevel: table.maxLevel,
+    );
+    if (royalRuleNow != RoyalRule.downToDestroy || adjusted.down == 0) {
+      return adjusted;
+    }
+    return EnhanceOdds(
+      success: adjusted.success,
+      keep: adjusted.keep,
+      down: 0,
+      destroy: adjusted.destroy + adjusted.down,
+    );
+  }
+
+  /// 타이밍 판정 [t]가 실제로 주는 성공 보정(%p).
+  /// 왕실 주문 "퍼펙트가 아니면 -10%p"면 퍼펙트가 아닌 판정에서 10%p를 더 뺀다.
+  int bonusFor(TimingResult t) {
+    if (royalRuleNow == RoyalRule.perfectOnly &&
+        t.grade != TimingGrade.perfect) {
+      return t.bonus - RoyalRule.perfectOnlyPenalty;
+    }
+    return t.bonus;
+  }
 
   /// 다음 시도에 부적이 더하는 성공 보정(%p). 화면 안내에 쓴다.
   int get charmBonusNow =>
@@ -397,9 +448,13 @@ class ForgeSession {
   /// 손님이 맡기려는 무기가 모루 위에 올라와서, 받기 전에도 확률을 볼 수 있다.
   void callNextCustomer() {
     if (_offer != null || _order != null || _day == 0) return;
-    if (recordsOfDay(_day).length >= customersToday || isBroke) return;
+    final seen = recordsOfDay(_day).length;
+    if (seen >= totalCustomersToday || isBroke) return;
     _undo = null;
-    final next = customers.next(_day, weights: todayPlan.weights);
+    // 보통 손님을 다 받은 뒤 마지막 자리는 왕실 주문(5일째).
+    final next = todayPlan.royalOrder && seen >= customersToday
+        ? customers.royal(_day)
+        : customers.next(_day, weights: todayPlan.weights);
     _offer = next;
     _level = next.startLevel;
     _hasWeapon = true;
@@ -417,6 +472,7 @@ class ForgeSession {
     _hasWeapon = true;
     _orderSpent = 0;
     _undo = null;
+    _applyTimingCharms(); // 왕실 주문 "판정 창 절반"
     charms.startOrder();
     // 도박사의 주사위: 첫 시도 전에 눈을 굴려 보여 준다.
     charms.rollDiceIfNeeded();
@@ -424,9 +480,10 @@ class ForgeSession {
 
   /// 기다리는 손님을 돌려보낸다. 오늘 손님이 남았으면 바로 다음 손님이 들어온다.
   /// 지금은 거절에 벌칙이 없다(하루 1번 공짜, 두 번째부터 평판 -1은 13단계).
+  /// 왕실 주문은 거절할 수 없다(받아서 해내거나, 실패하거나).
   void rejectOffer() {
     final offer = _offer;
-    if (offer == null) return;
+    if (offer == null || offer.isRoyal) return;
     _records.add(
       OrderRecord(
         day: _day,
@@ -488,6 +545,8 @@ class ForgeSession {
     );
     _order = null;
     _orderSpent = 0;
+    // 왕실 주문이 끝나면 판정 창을 원래대로 돌린다.
+    if (order.isRoyal) _applyTimingCharms();
   }
 
   // ───────────────────────── 망치질 ─────────────────────────
@@ -517,7 +576,7 @@ class ForgeSession {
 
   /// 타이밍 판정 [t]의 보정을 넣어 망치를 내리친다.
   AttemptResult? strike(TimingResult t) {
-    final result = hammer(bonus: t.bonus);
+    final result = hammer(bonus: bonusFor(t));
     if (result != null) {
       _lastTiming = t;
       // 불붙은 숯: 퍼펙트가 3번 이어질 때마다 다음 시도 파괴 0%.
@@ -672,6 +731,7 @@ class ForgeSession {
     charms.restore(snap.charms);
     charms.useUndo();
     _undo = null;
+    _applyTimingCharms(); // 되살아난 주문이 왕실 주문이면 판정 창도 다시 좁힌다.
     _lastCharmNote = '시간의 모래: 방금 시도를 되돌렸어요';
     return true;
   }
@@ -742,6 +802,8 @@ class ForgeSession {
     // 수습생의 메모: 좋음 구역을 넓힌다(넓어진 만큼 빗나감이 준다).
     final goodFactor = charms.goodWidthFactor;
     if (goodFactor != 1) zones = zones.withGoodScaled(goodFactor);
+    // 왕실 주문 "판정 창 절반": 받은 왕실 주문을 두드리는 동안만.
+    if (_order?.royalRule == RoyalRule.halfWindow) zones = zones.scaled(0.5);
     timing.zones = zones;
     timing.perfectSlowdown = charms.perfectSlowdown;
     // 풀무: 열기 게이지가 실패 한 번 덜 해도 찬다.

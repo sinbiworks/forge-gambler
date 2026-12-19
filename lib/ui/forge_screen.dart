@@ -443,7 +443,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 _TopBar(
                   dayLabel: widget.run.dayLabel,
                   gold: _s.gold,
-                  customers: '손님 ${_s.customersSeenToday}/${_s.customersToday}',
+                  customers:
+                      '손님 ${_s.customersSeenToday}/${_s.totalCustomersToday}',
                   hearts: widget.run.reputation,
                 ),
                 // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
@@ -460,8 +461,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 _OddsBar(
                   odds: _pending == null
                       ? _s.nextOdds
-                      : _s.oddsWithBonus(_pending!.bonus),
-                  timingBonus: _pending?.bonus,
+                      : _s.oddsWithBonus(_s.bonusFor(_pending!)),
+                  // 왕실 주문 "퍼펙트가 아니면 -10%p"까지 넣은 실제 보정.
+                  timingBonus: _pending == null ? null : _s.bonusFor(_pending!),
                 ),
                 const SizedBox(height: 10),
                 _HeatGauge(
@@ -493,7 +495,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   /// 왕실 주문이 오는 날은 왕실 주문까지 센다.
   String _dayIntroText() {
     final plan = _s.todayPlan;
-    final count = _s.customersToday + (plan.royalOrder ? 1 : 0);
+    final count = _s.totalCustomersToday;
     return '손님 $count명 · ${plan.intro}';
   }
 
@@ -635,13 +637,25 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _dimButton(
-            key: const ValueKey('reject'),
-            label: '거절',
-            subLabel: '다음 손님으로',
-            width: half,
-            onPressed: _onReject,
-          ),
+          // 왕실 주문은 거절할 수 없다. 거절 자리에 안내만 둔다.
+          if (_s.canReject)
+            _dimButton(
+              key: const ValueKey('reject'),
+              label: '거절',
+              subLabel: '다음 손님으로',
+              width: half,
+              onPressed: _onReject,
+            )
+          else
+            SizedBox(
+              key: const ValueKey('royal-no-reject'),
+              width: half,
+              child: const Text(
+                '왕실 주문은\n거절할 수 없어요',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Palette.glowGold),
+              ),
+            ),
           const SizedBox(width: 12),
           PixelButton(
             key: const ValueKey('accept'),
@@ -974,7 +988,11 @@ class _CustomerCard extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Palette.night,
-        border: Border.all(color: Palette.stoneLight, width: 2),
+        // 왕실 주문은 금빛 테두리로 눈에 띄게.
+        border: Border.all(
+          color: shown?.isRoyal == true ? Palette.glowGold : Palette.stoneLight,
+          width: 2,
+        ),
       ),
       child: Row(
         children: [
@@ -1020,7 +1038,20 @@ class _CustomerCard extends StatelessWidget {
                         key: const ValueKey('order-terms'),
                         style: dim,
                       ),
-                      if (session.offer != null) ...[
+                      // 왕실 주문의 특수 규칙은 주문 내내 보인다.
+                      if (shown.royalRule != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '왕실 규칙: ${shown.royalRule!.label} · ${shown.royalRule!.description}',
+                          key: const ValueKey('royal-rule'),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Palette.glowGold,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ] else if (session.offer != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           '"${shown.kind.line}"',

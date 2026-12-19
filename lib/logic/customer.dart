@@ -7,7 +7,9 @@
 // - 동네 주민: 1일차부터, 목표 +3~+4, 보수 30, 위약금 10, 초과 팁 보수의 20%
 // - 모험가:   1일차부터, 목표 +5~+6, 보수 80, 위약금 40, 초과 팁 보수의 30%
 // - 기사:     3일차부터, 목표 +7,    보수 160, 위약금 100, 초과 팁 보수의 40%
-// 수집가·급한 손님(해금 후)은 16단계, 왕실 주문(5일차 마지막)은 12단계에서 더한다.
+// - 왕실 주문:  5일차 마지막, 목표 +8, 보수 400, 위약금 200, 초과 팁 보수의 50%,
+//               특수 규칙 하나가 무작위로 붙는다([RoyalRule], 12단계)
+// 수집가·급한 손님(해금 후)은 16단계에서 더한다.
 
 import 'dart:math';
 
@@ -45,6 +47,19 @@ enum CustomerKind {
     tipPercent: 40,
     fromDay: 3,
     line: '왕국의 이름으로 맡기오. 실수는 용납 못 하오.',
+  ),
+
+  /// 왕실 주문(12단계): 5일째 마지막 손님. 보통 손님 비중에는 들어가지 않고,
+  /// 판 구성(run_plan.dart)의 royalOrder가 켜진 날 마지막 자리에만 온다.
+  royal(
+    label: '왕실 주문',
+    minTarget: 8,
+    maxTarget: 8,
+    pay: 400,
+    penalty: 200,
+    tipPercent: 50,
+    fromDay: 5,
+    line: '왕실의 명이오. 해내면 그대의 이름이 왕국에 퍼질 것이오.',
   );
 
   const CustomerKind({
@@ -81,6 +96,32 @@ enum CustomerKind {
   final String line;
 }
 
+/// 왕실 주문에 무작위로 하나 붙는 특수 규칙(기획안 그대로 4가지).
+enum RoyalRule {
+  /// 하락이 나올 자리에 파괴가 나온다(하락 확률이 통째로 파괴로 간다).
+  downToDestroy('하락 대신 파괴', '하락이 나오면 무기가 부서져요'),
+
+  /// 타이밍 판정 창(퍼펙트·좋음·보통 폭)이 절반이 된다. 남는 폭은 빗나감.
+  halfWindow('판정 창 절반', '퍼펙트·좋음·보통 폭이 절반이에요'),
+
+  /// 망치질 비용이 2배.
+  doubleCost('시도 비용 2배', '망치질 한 번 값이 2배예요'),
+
+  /// 퍼펙트가 아니면 그 시도 성공 확률 -10%p.
+  perfectOnly('퍼펙트가 아니면 -10%p', '퍼펙트가 아니면 성공 확률이 10%p 내려가요');
+
+  const RoyalRule(this.label, this.description);
+
+  /// 손님 카드에 짧게 쓰는 이름.
+  final String label;
+
+  /// 한 줄 설명.
+  final String description;
+
+  /// 퍼펙트가 아닐 때 깎는 성공 확률(%p).
+  static const int perfectOnlyPenalty = 10;
+}
+
 /// 손님 한 명이 들고 온 주문. 주문 카드에 보이는 다섯 가지 정보를 담는다:
 /// 무기와 지금 단계, 목표 단계, 보수, 위약금, 초과 단계당 팁.
 class Order {
@@ -89,9 +130,16 @@ class Order {
     this.weapon = WeaponKind.sword,
     required this.startLevel,
     required this.target,
+    this.royalRule,
   }) : assert(startLevel < target);
 
   final CustomerKind kind;
+
+  /// 왕실 주문의 특수 규칙. 보통 손님은 null.
+  final RoyalRule? royalRule;
+
+  /// 왕실 주문인지.
+  bool get isRoyal => kind == CustomerKind.royal;
 
   /// 맡긴 무기 종류(검·망치·철퇴·도끼·방패). 강화 확률은 종류와 상관없이 같다.
   final WeaponKind weapon;
@@ -159,10 +207,28 @@ class CustomerGenerator {
     );
   }
 
+  /// [day]일째 마지막에 오는 왕실 주문. 목표 +8, 무기와 맡기는 단계(+0~+2)는 보통 손님처럼
+  /// 무작위이고, 특수 규칙 4가지 중 하나가 무작위로 붙는다.
+  Order royal(int day) {
+    const kind = CustomerKind.royal;
+    final startLevel = _random.nextInt(maxStartLevel + 1);
+    final weapon = WeaponKind.values[_random.nextInt(WeaponKind.values.length)];
+    final rule = RoyalRule.values[_random.nextInt(RoyalRule.values.length)];
+    return Order(
+      kind: kind,
+      weapon: weapon,
+      startLevel: startLevel,
+      target: kind.minTarget,
+      royalRule: rule,
+    );
+  }
+
   /// 비중대로 손님 종류 하나를 뽑는다. 그날 아직 못 오는 손님은 빠진다.
   CustomerKind _pickKind(int day, Map<CustomerKind, int> dayWeights) {
     final weights = Map.of(dayWeights)
-      ..removeWhere((kind, w) => kind.fromDay > day || w <= 0);
+      ..removeWhere(
+        (kind, w) => kind.fromDay > day || w <= 0 || kind == CustomerKind.royal,
+      );
     final total = weights.values.fold(0, (a, b) => a + b);
     var roll = _random.nextInt(total);
     for (final entry in weights.entries) {
@@ -176,10 +242,17 @@ class CustomerGenerator {
 /// 정해 둔 주문을 차례대로 내놓는 손님 생성기. 테스트에서 손님을 고정할 때 쓴다.
 /// 목록을 다 쓰면 처음부터 다시 돈다.
 class ScriptedCustomers extends CustomerGenerator {
-  ScriptedCustomers(this.orders) : assert(orders.isNotEmpty);
+  /// [royalOrder]를 넣으면 왕실 주문 자리에 그 주문이 온다(없으면 시드 0의 무작위 왕실 주문).
+  ScriptedCustomers(this.orders, {this.royalOrder})
+    : assert(orders.isNotEmpty),
+      super(seed: 0);
 
   final List<Order> orders;
+  final Order? royalOrder;
   var _i = 0;
+
+  @override
+  Order royal(int day) => royalOrder ?? super.royal(day);
 
   @override
   Order next(int day, {Map<CustomerKind, int>? weights}) =>

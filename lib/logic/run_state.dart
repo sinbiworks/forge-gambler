@@ -60,6 +60,43 @@ class RunState {
   /// 오늘이 이 판의 마지막 날인지. 무한 모드는 늘 false.
   bool get isLastDay => mode.days != null && day >= mode.days!;
 
+  // ───────────────────────── 판 끝(12단계 왕실 주문) ─────────────────────────
+
+  RunOutcome? _outcome;
+
+  /// 마지막 날 마감 뒤 이 판의 결과. 처음 부를 때 한 번만 평판에 반영한다.
+  ///
+  /// 기획안: "5일째 왕실 주문을 넘기면 판 클리어, 실패하면 평판 -1 후 판이 끝난다".
+  /// 그리고 평판 규칙 "왕실 주문을 넘기면 +1"(하트는 3개를 넘지 않는다).
+  /// 왕실 주문이 없는 판(구성에 없음)은 마지막 날까지 영업하면 성공이다.
+  RunOutcome finishRun() {
+    final done = _outcome;
+    if (done != null) return done;
+    final record = session?.royalRecord;
+    final RunOutcome outcome;
+    if (record == null) {
+      outcome = RunOutcome(
+        success: true,
+        reason: '${mode.days ?? day}일 영업을 모두 마쳤어요',
+      );
+    } else if (record.outcome == OrderOutcome.delivered) {
+      reputation = min(startReputation, reputation + 1);
+      outcome = RunOutcome(
+        success: true,
+        reason: '왕실 주문을 +${record.level}로 납품했어요!\n대장간 이름이 왕국에 퍼졌어요',
+      );
+    } else {
+      reputation = max(0, reputation - 1);
+      outcome = RunOutcome(
+        success: false,
+        reason: record.outcome == OrderOutcome.destroyed
+            ? '왕실 주문 무기가 +${record.level}에서 부서졌어요'
+            : '왕실 주문을 끝내지 못했어요',
+      );
+    }
+    return _outcome = outcome;
+  }
+
   /// 하루를 넘긴다. 마지막 날 다음으로는 넘어가지 않는다.
   /// 떠돌이 상인을 만나지 않고 넘어가면 그 상인은 떠난다.
   void nextDay() {
@@ -203,4 +240,12 @@ enum MerchantResult {
   const MerchantResult(this.message);
 
   final String message;
+}
+
+/// 한 판이 끝났을 때: 성공했는지, 왜 끝났는지 한 줄.
+class RunOutcome {
+  const RunOutcome({required this.success, required this.reason});
+
+  final bool success;
+  final String reason;
 }

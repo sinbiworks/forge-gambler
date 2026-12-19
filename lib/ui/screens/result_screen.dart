@@ -21,8 +21,8 @@ class ResultArgs {
 
 /// 11. 결과 화면. 한 판이 끝나면 성공·실패를 보여 주고, '홈으로'를 누르면 홈으로 간다.
 ///
-/// 지금은 마지막 날까지 영업하면 성공, 골드가 바닥나면 실패다.
-/// 평판 0 폐업(13단계)과 왕실 주문 성공 조건(12단계)은 뒤에서 더한다.
+/// 5일째 왕실 주문을 납품하면 성공, 왕실 주문에 실패하거나 골드가 바닥나면 실패다.
+/// 평판 0 폐업은 13단계에서 더한다.
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.args});
 

@@ -92,7 +92,15 @@ void main() {
         kinds.add(o.kind);
         if (o.kind == CustomerKind.knight) expect(o.target, 7);
       }
-      expect(kinds, containsAll(CustomerKind.values));
+      // 보통 손님 3종이 모두 온다. 왕실 주문은 비중으로 뽑히지 않는다(5일째 마지막 자리 전용).
+      expect(
+        kinds,
+        unorderedEquals([
+          CustomerKind.villager,
+          CustomerKind.adventurer,
+          CustomerKind.knight,
+        ]),
+      );
     });
 
     test('같은 시드면 같은 손님이 같은 순서로 온다', () {
