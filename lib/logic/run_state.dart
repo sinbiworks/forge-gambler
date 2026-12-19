@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'charm.dart';
 import 'charm_shop.dart';
 import 'forge_session.dart';
+import 'run_plan.dart';
 
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
 ///
@@ -36,14 +39,106 @@ class RunState {
   /// 화면 맨 위에 보여 줄 일차 글자. 무한 모드는 끝이 없으니 "N일째"로 쓴다.
   String get dayLabel => mode.days == null ? '$day일째' : '$day/${mode.days}일';
 
+  /// 이 판의 구성(날마다 손님 수·비중, 떠돌이 상인, 왕실 주문). 영업 화면이
+  /// 영업 상태([session])를 만들 때 넘겨준다.
+  RunPlan get plan => switch (mode) {
+    RunMode.normal || RunMode.hard => RunPlan.standard,
+    RunMode.endless => RunPlan.endless,
+  };
+
+  /// 오늘 영업 구성.
+  DayPlan get todayPlan => plan.dayPlan(day);
+
+  /// 평판 하트. 기획안: 판을 하트 3개로 시작한다.
+  /// 지금은 떠돌이 상인(3일째)에게 전설 부적을 받을 때만 줄어든다.
+  /// 파괴·포기·두 번째 거절의 -1과 왕실 주문 +1, 0이 되면 폐업은 13단계에서 붙인다.
+  int reputation = startReputation;
+
+  /// 판을 시작할 때 평판 하트 수.
+  static const int startReputation = 3;
+
   /// 오늘이 이 판의 마지막 날인지. 무한 모드는 늘 false.
   bool get isLastDay => mode.days != null && day >= mode.days!;
 
   /// 하루를 넘긴다. 마지막 날 다음으로는 넘어가지 않는다.
+  /// 떠돌이 상인을 만나지 않고 넘어가면 그 상인은 떠난다.
   void nextDay() {
     if (isLastDay) return;
+    if (merchantHere) leaveMerchant();
     day++;
   }
+
+  // ───────────────────────── 떠돌이 상인(3일째 마감 뒤, 11단계) ─────────────────────────
+  //
+  // 기획안: "3일차 영업이 끝나면 떠돌이 상인 이벤트(부적 하나를 강화하거나,
+  // 평판 1을 내고 전설 부적 1장을 고른다)".
+  // 지금은 둘째 선택지(평판 1 → 전설 부적 1장)만 있다. 부적 '강화'는 기획안에
+  // 강화된 효과가 정해져 있지 않아서, 40종의 강화 효과를 정한 뒤에 더한다(로드맵 11단계 메모).
+
+  /// 상인이 늘어놓는 전설 부적 수.
+  static const int merchantOfferCount = 3;
+
+  final Set<int> _merchantDone = {};
+  final Map<int, List<Charm>> _merchantOffers = {};
+
+  /// 오늘 마감 뒤에 떠돌이 상인이 와 있는지(이미 만났거나 보냈으면 false).
+  bool get merchantHere =>
+      todayPlan.merchantAfter && !_merchantDone.contains(day);
+
+  /// 상인의 전설 부적: 해금한 전설 부적 중 가진 것을 뺀 것에서 최대 3장.
+  /// 같은 날 다시 물어도 같은 부적이 나온다. 상인이 없으면 빈 목록.
+  List<Charm> merchantOffers({Random? random}) {
+    if (!todayPlan.merchantAfter) return const [];
+    final cached = _merchantOffers[day];
+    if (cached != null) return cached;
+    final owned = session?.charms;
+    final pool =
+        (shop?.unlocked ?? const <Charm>[])
+            .where((c) => c.rarity == CharmRarity.legendary)
+            .where((c) => owned == null || !owned.has(c.id))
+            .toList()
+          ..shuffle(random ?? Random());
+    return _merchantOffers[day] = List.unmodifiable(
+      pool.take(merchantOfferCount),
+    );
+  }
+
+  /// 상인에게 전설 부적을 받을 수 있는지. 받을 수 없으면 그 까닭.
+  /// 평판이 1이면 받을 수 없다(하트를 다 잃으면 폐업이라서).
+  MerchantResult canTakeFromMerchant(Charm charm) {
+    if (!merchantHere) return MerchantResult.gone;
+    final s = session;
+    if (s == null) return MerchantResult.gone;
+    if (!merchantOffers().any((c) => c.id == charm.id)) {
+      return MerchantResult.notOffered;
+    }
+    if (reputation <= 1) return MerchantResult.lowReputation;
+    return MerchantResult.ok;
+  }
+
+  /// 평판 1을 내고 상인의 전설 부적 [charm]을 받는다.
+  /// 칸이 꽉 찼으면 [replaceIndex]번 칸의 부적을 버리고 그 자리에 넣는다
+  /// (버린 부적은 골드를 돌려받지 않는다). 받으면 상인은 떠난다.
+  MerchantResult takeFromMerchant(Charm charm, {int? replaceIndex}) {
+    final check = canTakeFromMerchant(charm);
+    if (check != MerchantResult.ok) return check;
+    final s = session!;
+    if (s.charms.isFull) {
+      if (replaceIndex == null ||
+          replaceIndex < 0 ||
+          replaceIndex >= s.charms.charms.length) {
+        return MerchantResult.needReplace;
+      }
+      s.removeCharmAt(replaceIndex);
+    }
+    if (!s.addCharm(charm)) return MerchantResult.notOffered;
+    reputation--;
+    leaveMerchant();
+    return MerchantResult.ok;
+  }
+
+  /// 상인을 그냥 보낸다(또는 부적을 받은 뒤 상인이 떠난다).
+  void leaveMerchant() => _merchantDone.add(day);
 
   /// 지금 골드. 영업을 한 번도 열지 않았으면 0.
   int get gold => session?.gold ?? 0;
@@ -95,4 +190,17 @@ class RunState {
 
   /// [index]번 칸의 부적을 판다. 받은 골드, 팔 수 없으면 null.
   int? sellCharm(int index) => shop?.sell(session, index);
+}
+
+/// 떠돌이 상인에게 부적을 받을 때의 결과.
+enum MerchantResult {
+  ok('받았어요'),
+  gone('상인이 떠났어요'),
+  notOffered('상인이 가진 부적이 아니에요'),
+  lowReputation('평판이 하트 1개라 받을 수 없어요'),
+  needReplace('칸이 꽉 찼어요. 버릴 부적을 골라 주세요');
+
+  const MerchantResult(this.message);
+
+  final String message;
 }

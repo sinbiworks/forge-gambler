@@ -12,6 +12,7 @@ import 'result_screen.dart';
 /// 오늘 받은 손님을 한 줄씩(납품·파괴·포기·거절과 골드 변화), 망치질 비용,
 /// 오늘 손익과 가진 골드를 보여 주고, 다음으로 갈 곳을 고른다.
 /// - 마지막 날이 아니면: 부적 상점 또는 바로 다음 날 영업
+///   (3일째는 떠돌이 상인도 찾아온다. 상인을 만나지 않고 넘어가면 상인은 떠난다)
 /// - 마지막 날이면: 결과 화면(성공)
 /// 평판 변화는 13단계에서 더한다.
 class DaySummaryScreen extends StatelessWidget {
@@ -63,6 +64,24 @@ class DaySummaryScreen extends StatelessWidget {
             ),
           )
         else ...[
+          // 3일째 마감 뒤에는 떠돌이 상인이 찾아온다(그냥 지나가도 된다).
+          if (run.merchantHere) ...[
+            const Text(
+              '떠돌이 상인이 대장간 앞에 짐을 풀었어요',
+              key: ValueKey('merchant-arrived'),
+              style: TextStyle(fontSize: 14, color: Palette.glowGold),
+            ),
+            const SizedBox(height: 8),
+            MenuButton(
+              label: '떠돌이 상인 만나기',
+              primary: true,
+              onPressed: () => Navigator.pushReplacementNamed(
+                context,
+                Routes.merchant,
+                arguments: run,
+              ),
+            ),
+          ],
           MenuButton(
             label: '부적 상점',
             onPressed: () => Navigator.pushReplacementNamed(
@@ -73,7 +92,7 @@ class DaySummaryScreen extends StatelessWidget {
           ),
           MenuButton(
             label: '다음 날 영업',
-            primary: true,
+            primary: !run.merchantHere,
             onPressed: () => _nextDay(context),
           ),
           // 끝이 없는 무한 모드는 여기서 그만둘 수 있다.

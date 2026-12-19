@@ -7,6 +7,7 @@ import '../ui/screens/codex_screen.dart';
 import '../ui/screens/cosmetic_shop_screen.dart';
 import '../ui/screens/day_summary_screen.dart';
 import '../ui/screens/home_screen.dart';
+import '../ui/screens/merchant_screen.dart';
 import '../ui/screens/mode_select_screen.dart';
 import '../ui/screens/records_screen.dart';
 import '../ui/screens/result_screen.dart';
@@ -22,6 +23,7 @@ import '../ui/title_screen.dart';
 /// 게임 동선(화살표는 버튼):
 /// ```
 /// 타이틀 ─시작─▶ 홈 ─┬─영업─▶ 모드 선택 ─▶ 영업 ⇄ 하루 정산 ─▶ 상점 ─▶ 다음 날 영업
+///                   │                              ├─3일째─▶ 떠돌이 상인 ─▶ 상점·다음 날
 ///                   │                              └─마지막 날─▶ 결과 ─홈으로─▶ 홈
 ///                   ├─명성·치장 상점, 도감, 기록, 설정 (각 화면의 '홈' 버튼으로 복귀)
 ///                   └─타이틀
@@ -40,6 +42,7 @@ class Routes {
   static const records = '/records'; // 9. 기록
   static const settings = '/settings'; // 10. 설정
   static const result = '/result'; // 11. 결과 (성공·실패)
+  static const merchant = '/merchant'; // 떠돌이 상인 (3일째 마감 뒤, 11단계)
 
   /// 이름을 받아 실제 화면을 만들어 주는 함수. MaterialApp에 연결해 쓴다.
   ///
@@ -54,6 +57,7 @@ class Routes {
       forge => ForgeScreen(run: args is RunState ? args : null),
       daySummary => DaySummaryScreen(run: _runOf(args)),
       shop => ShopScreen(run: _runOf(args)),
+      merchant => MerchantScreen(run: _runOf(args)),
       cosmeticShop => const CosmeticShopScreen(),
       codex => const CodexScreen(),
       records => const RecordsScreen(),

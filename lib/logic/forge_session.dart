@@ -11,11 +11,11 @@
 //         │                     └─포기─▶ 무기 돌려줌(위약금 절반)
 //         └─거절─▶ 다음 손님
 // 끝난 주문은 [records]에 한 줄씩 쌓여서 하루 정산 화면에 쓰인다.
-// 하루에 손님 [customersPerDay]명을 받으면 그날 영업이 끝난다(마감).
+// 그날 손님([customersToday]명)을 다 받으면 영업이 끝난다(마감).
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
 // - 평판(하트), 하루 1번 공짜 거절, 폐업: 13단계
-// - 일차별 손님 수·난이도: 11단계, 상점: 10단계, 왕실 주문: 12단계
+// - 왕실 주문: 12단계 (일차별 손님 수·비중은 11단계에서 [plan]으로 들어왔다)
 //
 // 부적(9단계): [charms]에 끼운 부적이 비용, 확률, 보수·위약금·팁, 타이밍 게이지,
 // 파괴 결과에 끼어든다. 효과 계산은 charm.dart의 [CharmLoadout]이 하고,
@@ -28,6 +28,7 @@ import 'customer.dart';
 import 'enhance_engine.dart';
 import 'enhance_table.dart';
 import 'hammer_timing.dart';
+import 'run_plan.dart';
 import 'weapon.dart';
 
 /// 망치를 두드릴 수 없는 이유. 화면에서 버튼 아래 안내 문구로 쓴다.
@@ -112,6 +113,7 @@ class ForgeSession {
     HammerTiming? timing,
     CustomerGenerator? customers,
     CharmLoadout? charms,
+    this.plan = RunPlan.standard,
   }) : _gold = startGold,
        timing = timing ?? HammerTiming(),
        customers = customers ?? CustomerGenerator(),
@@ -125,9 +127,15 @@ class ForgeSession {
   /// 시작 골드 기본값.
   static const int defaultStartGold = 100;
 
-  /// 하루에 받는 손님 수. 기획안: "하루는 손님 3명을 받는 2~3분짜리 루프".
-  /// 거절한 손님도 한 명으로 센다. 일차별로 바꾸는 것은 11단계(5일 판 구성).
+  /// 보통 날 받는 손님 수. 기획안: "하루는 손님 3명을 받는 2~3분짜리 루프".
+  /// 날마다 실제 손님 수는 [plan](판 구성)이 정한다(5일째는 2명 + 왕실 주문).
   static const int customersPerDay = 3;
+
+  /// 이 판의 구성: 날마다 손님 수, 손님 비중, 그날 소개(run_plan.dart).
+  final RunPlan plan;
+
+  /// 오늘 영업 구성. 영업을 열기 전(0일)이면 1일째 구성.
+  DayPlan get todayPlan => plan.dayPlan(_day);
 
   final EnhanceEngine engine;
   final int startGold;
@@ -246,8 +254,8 @@ class ForgeSession {
       _order == null &&
       recordsOfDay(_day).length >= customersToday;
 
-  /// 오늘 받는 손님 수: 기본 [customersPerDay]명 + 단골 명함.
-  int get customersToday => customersPerDay + charms.extraCustomers;
+  /// 오늘 받는 손님 수: 판 구성의 그날 손님 수 + 단골 명함.
+  int get customersToday => todayPlan.customers + charms.extraCustomers;
 
   /// 골드가 가장 싼 망치질(+0 → +1) 비용보다 적어서 더는 영업할 수 없는지.
   /// 주문을 들고 있지 않을 때만 따진다(주문 중이면 [giveUp]으로 끝내야 한다).
@@ -391,7 +399,7 @@ class ForgeSession {
     if (_offer != null || _order != null || _day == 0) return;
     if (recordsOfDay(_day).length >= customersToday || isBroke) return;
     _undo = null;
-    final next = customers.next(_day);
+    final next = customers.next(_day, weights: todayPlan.weights);
     _offer = next;
     _level = next.startLevel;
     _hasWeapon = true;

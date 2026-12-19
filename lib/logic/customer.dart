@@ -11,6 +11,7 @@
 
 import 'dart:math';
 
+import 'run_plan.dart';
 import 'weapon.dart';
 
 /// 손님 종류. 기획안 표의 값을 그대로 들고 있다.
@@ -125,7 +126,7 @@ class Order {
 /// 다음 손님을 만들어 주는 곳.
 ///
 /// 날마다 올 수 있는 손님이 다르다(기사는 3일차부터). 날짜별 비중은
-/// 기획안 '판 구성'을 따라 임시로 정했고, 11단계(5일 판 구성)에서 다듬는다.
+/// 기획안 '판 구성'을 옮긴 run_plan.dart의 [RunPlan]에 있다.
 class CustomerGenerator {
   /// [random]이나 [seed]를 넣으면 손님 순서가 매번 같다.
   CustomerGenerator({Random? random, int? seed})
@@ -136,31 +137,14 @@ class CustomerGenerator {
   /// 맡기는 무기 단계의 최댓값(기획안: +0~+2로 맡김).
   static const int maxStartLevel = 2;
 
-  /// [day]일째에 손님 종류별로 나올 비중(합이 100일 필요는 없다).
-  ///
-  /// 1~2일차는 동네 주민과 모험가 반반, 3일차에 기사가 등장하고
-  /// 4일차부터 기사 비중이 오른다.
-  static Map<CustomerKind, int> weightsForDay(int day) {
-    if (day <= 2) {
-      return {CustomerKind.villager: 50, CustomerKind.adventurer: 50};
-    }
-    if (day == 3) {
-      return {
-        CustomerKind.villager: 30,
-        CustomerKind.adventurer: 45,
-        CustomerKind.knight: 25,
-      };
-    }
-    return {
-      CustomerKind.villager: 20,
-      CustomerKind.adventurer: 45,
-      CustomerKind.knight: 35,
-    };
-  }
+  /// [day]일째에 손님 종류별로 나올 비중(5일 판 기준). 판 구성은 run_plan.dart가 맡는다.
+  static Map<CustomerKind, int> weightsForDay(int day) =>
+      RunPlan.standard.dayPlan(day).weights;
 
   /// [day]일째에 찾아올 다음 손님의 주문.
-  Order next(int day) {
-    final kind = _pickKind(day);
+  /// [weights]를 넣으면 그 비중으로 손님을 고른다(판 구성, 모드마다 다를 수 있다).
+  Order next(int day, {Map<CustomerKind, int>? weights}) {
+    final kind = _pickKind(day, weights ?? weightsForDay(day));
     final target =
         kind.minTarget + _random.nextInt(kind.maxTarget - kind.minTarget + 1);
     // 맡기는 단계는 +0~+2 중 하나. 목표보다 낮아야 하므로 목표-1에서 자른다.
@@ -176,9 +160,9 @@ class CustomerGenerator {
   }
 
   /// 비중대로 손님 종류 하나를 뽑는다. 그날 아직 못 오는 손님은 빠진다.
-  CustomerKind _pickKind(int day) {
-    final weights = Map.of(weightsForDay(day))
-      ..removeWhere((kind, _) => kind.fromDay > day);
+  CustomerKind _pickKind(int day, Map<CustomerKind, int> dayWeights) {
+    final weights = Map.of(dayWeights)
+      ..removeWhere((kind, w) => kind.fromDay > day || w <= 0);
     final total = weights.values.fold(0, (a, b) => a + b);
     var roll = _random.nextInt(total);
     for (final entry in weights.entries) {
@@ -198,5 +182,6 @@ class ScriptedCustomers extends CustomerGenerator {
   var _i = 0;
 
   @override
-  Order next(int day) => orders[_i++ % orders.length];
+  Order next(int day, {Map<CustomerKind, int>? weights}) =>
+      orders[_i++ % orders.length];
 }

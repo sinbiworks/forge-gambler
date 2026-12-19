@@ -134,7 +134,8 @@ void main() {
     for (var day = 1; day <= 5; day++) {
       expect(textOf(tester, 'day'), '$day/5일');
       await rejectRest(tester);
-      expect(textOf(tester, 'customer-count'), '손님 3/3');
+      // 5일째는 손님 2명(그 뒤 왕실 주문은 12단계).
+      expect(textOf(tester, 'customer-count'), day == 5 ? '손님 2/2' : '손님 3/3');
       await tapText(tester, '마감');
       expect(onTop(DaySummaryScreen), findsOneWidget);
       expect(find.text('$day/5일 마감'), findsOneWidget);
@@ -145,6 +146,12 @@ void main() {
         // 2일째는 부적 상점에 들렀다가 다음 날로 간다.
         await tapText(tester, '부적 상점');
         expect(find.text('부적 상점'), findsWidgets);
+        await tapText(tester, '다음 날 영업');
+      } else if (day == 3) {
+        // 3일째 마감 뒤에는 떠돌이 상인이 온다. 만나 보고 그냥 다음 날로 간다.
+        expect(find.byKey(const ValueKey('merchant-arrived')), findsOneWidget);
+        await tapText(tester, '떠돌이 상인 만나기');
+        expect(find.text('떠돌이 상인'), findsWidgets);
         await tapText(tester, '다음 날 영업');
       } else if (day < 5) {
         await tapText(tester, '다음 날 영업');

@@ -90,6 +90,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
       final session = ForgeSession(
         EnhanceEngine(table),
         charms: CharmLoadout(slots: catalog.slots),
+        plan: _run.plan,
       )..startDay(_run.day);
       _run.session = session;
       setState(() => _session = session);
@@ -443,7 +444,11 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                   dayLabel: widget.run.dayLabel,
                   gold: _s.gold,
                   customers: '손님 ${_s.customersSeenToday}/${_s.customersToday}',
+                  hearts: widget.run.reputation,
                 ),
+                // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
+                if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
+                  _DayIntro(text: _dayIntroText()),
                 const SizedBox(height: 10),
                 _CustomerCard(session: _s),
                 const SizedBox(height: 8),
@@ -482,6 +487,14 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         );
       },
     );
+  }
+
+  /// 그날 소개 한 줄. 예) "손님 3명 · 기사가 찾아오기 시작했어요".
+  /// 왕실 주문이 오는 날은 왕실 주문까지 센다.
+  String _dayIntroText() {
+    final plan = _s.todayPlan;
+    final count = _s.customersToday + (plan.royalOrder ? 1 : 0);
+    return '손님 $count명 · ${plan.intro}';
   }
 
   /// 맨 위 이동 줄: 왼쪽 [홈], 가운데 모드 이름, 오른쪽 [마감].
@@ -817,19 +830,44 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   }
 }
 
+/// 그날 소개 한 줄(11단계 판 구성). 첫 손님에게 대답하면 사라진다.
+class _DayIntro extends StatelessWidget {
+  const _DayIntro({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        text,
+        key: const ValueKey('day-intro'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, color: Palette.glowGold),
+      ),
+    );
+  }
+}
+
 /// 맨 위 줄: 일차, 골드, 평판 하트.
 /// 일차는 판 정보([RunState.dayLabel])에서 온다. 그 옆에 오늘 몇 번째 손님인지.
-/// 평판은 13단계에서 실제로 움직인다. 지금은 하트 3개로 고정.
+/// 평판 하트는 판 정보([RunState.reputation])를 그린다. 잃은 하트는 빈 하트(♡)로.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.dayLabel,
     required this.gold,
     required this.customers,
+    required this.hearts,
   });
 
   final String dayLabel;
   final int gold;
   final String customers;
+
+  /// 남은 평판 하트 수(0~3).
+  final int hearts;
 
   @override
   Widget build(BuildContext context) {
@@ -863,8 +901,13 @@ class _TopBar extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        // 평판 하트 3개 (♥ 글자는 기기 기본 글꼴로 그림)
-        const Text('♥♥♥', style: TextStyle(fontSize: 18, color: Palette.heart)),
+        // 평판 하트 (♥ 글자는 기기 기본 글꼴로 그림). 잃은 하트는 빈 하트로 남긴다.
+        Text(
+          '♥' * hearts.clamp(0, RunState.startReputation) +
+              '♡' * (RunState.startReputation - hearts).clamp(0, 3),
+          key: const ValueKey('hearts'),
+          style: const TextStyle(fontSize: 18, color: Palette.heart),
+        ),
       ],
     );
   }
