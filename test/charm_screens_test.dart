@@ -13,6 +13,7 @@ import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/forge_session.dart';
 import 'package:forge_gambler/logic/run_state.dart';
 import 'package:forge_gambler/ui/charm_badge.dart';
+import 'package:forge_gambler/ui/charm_sprites.dart';
 import 'package:forge_gambler/ui/forge_screen.dart';
 import 'package:forge_gambler/ui/screens/shop_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,9 +57,17 @@ void main() {
     await tester.tap(find.text('받기'));
     await tester.pump();
 
-    // 끼운 2장은 글자, 나머지 3칸은 빈칸(+).
-    expect(find.text('발'), findsOneWidget);
-    expect(find.text('주'), findsOneWidget);
+    // 끼운 2장은 이름에 맞는 픽셀 그림(10-2단계), 나머지 3칸은 빈칸(+).
+    final painted = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<CharmSpritePainter>()
+        .map((p) => p.map)
+        .toList();
+    expect(painted, contains(CharmSprites.mapFor('cat_paw')));
+    expect(painted, contains(CharmSprites.mapFor('gambler_dice')));
+    // 그림이 있으면 대신 쓰던 글자는 그리지 않는다.
+    expect(find.text('발'), findsNothing);
     expect(find.byType(CharmBadge), findsNWidgets(5));
 
     // 주사위 눈이 부적 보정 줄에 보인다.

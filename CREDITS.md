@@ -21,7 +21,7 @@
 | 손님 얼굴 (동네 주민, 모험가, 기사) | `lib/ui/customer_portrait.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 타이틀 화면 스크린샷 | `docs/title_screen.png` | 이 앱의 테스트 렌더 화면 | 이 레포의 결과물 | 맞음 (예전 갈무리 폰트 글자가 보임, 앱에는 더 이상 실리지 않음) |
 | 효과음 8개 (망치 쨍, 퍼펙트, 빗나감, 성공, 하락, 파괴, 납품 동전, 버튼 틱) | `assets/sfx/*.wav` | `tool/make_sfx.py`로 사인파·잡음을 코드로 합성 | 이 레포의 코드 | 맞음 |
-| 부적 카드 15장 그림 (종이 부적, 등급 색 테두리, 한 글자) | `lib/ui/charm_badge.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
+| 부적 40종 그림 (부적 이름에 맞는 16×16 픽셀 그림, 4등급 테두리·바탕·모서리 장식·반짝임) | `lib/ui/charm_sprites.dart`, `lib/ui/charm_badge.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 안드로이드 앱 아이콘 (모루 위 검과 불티) | `android/app/src/main/res/mipmap-*/ic_launcher.png` | `tool/make_icons.py`로 24×24 픽셀 지도를 코드로 그림 | 이 레포의 코드 | 맞음 |
 | 웹·윈도우 아이콘 | `web/favicon.png`, `web/icons/*.png`, `windows/runner/resources/app_icon.ico` | `tool/make_icons.py` (위와 같은 그림) | 이 레포의 코드 | 맞음 |
 | 글꼴 | (앱에 넣지 않음) | 기기 기본 글꼴(안드로이드 한글 글꼴)을 그대로 씀 | 앱에 싣는 파일 없음 | 맞음 |
