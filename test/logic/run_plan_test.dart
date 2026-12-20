@@ -48,7 +48,7 @@ RunState runOn(int day, {List<String> ids = const []}) {
 /// 오늘 남은 손님을 모두 거절해 하루를 끝낸다.
 void rejectAll(ForgeSession s) {
   for (var i = 0; i < 10 && s.offer != null; i++) {
-    s.rejectOffer();
+    skip(s);
   }
 }
 
@@ -141,7 +141,7 @@ void main() {
           s.startDay(d);
           for (var i = 0; i < 3; i++) {
             expect(s.offer!.kind, isNot(CustomerKind.knight));
-            s.rejectOffer();
+            skip(s);
           }
         }
       }
@@ -245,3 +245,9 @@ void main() {
     });
   });
 }
+
+/// 손님을 넘기려고 거절한다. 거절이 쌓여 평판으로 폐업하지 않게(13단계)
+/// 하트를 채운 뒤 거절한다. 이 파일은 평판이 아니라 손님 순서를 본다.
+void skip(ForgeSession s) => s
+  ..reputation = ForgeSession.startReputation
+  ..rejectOffer();

@@ -26,7 +26,9 @@ enum RunMode {
 /// 넘겨주기 때문에 골드와 무기가 이어진다. 화면은 이 객체를 읽고 쓰기만 한다.
 /// 자동 저장(14단계)이 생기면 이 객체를 통째로 저장하면 된다.
 class RunState {
-  RunState({this.mode = RunMode.normal, this.session});
+  RunState({this.mode = RunMode.normal, ForgeSession? session}) {
+    this.session = session;
+  }
 
   final RunMode mode;
 
@@ -34,7 +36,19 @@ class RunState {
   int day = 1;
 
   /// 영업 화면이 처음 열릴 때 확률표를 읽어 만든다. 다음 날에도 같은 것을 쓴다.
-  ForgeSession? session;
+  /// 영업 상태를 끼우면, 그 전에 바뀐 평판을 영업 상태로 옮긴다.
+  ForgeSession? get session => _session;
+  set session(ForgeSession? value) {
+    // 같은 영업 상태를 다시 끼우면(다음 날 영업 화면) 아무것도 옮기지 않는다.
+    // 옮기면 영업 중에 잃은 하트가 되살아난다.
+    if (identical(value, _session)) return;
+    final old = _session;
+    if (old != null) _reputation = old.reputation;
+    _session = value;
+    if (value != null) value.reputation = _reputation;
+  }
+
+  ForgeSession? _session;
 
   /// 화면 맨 위에 보여 줄 일차 글자. 무한 모드는 끝이 없으니 "N일째"로 쓴다.
   String get dayLabel => mode.days == null ? '$day일째' : '$day/${mode.days}일';
@@ -49,13 +63,27 @@ class RunState {
   /// 오늘 영업 구성.
   DayPlan get todayPlan => plan.dayPlan(day);
 
-  /// 평판 하트. 기획안: 판을 하트 3개로 시작한다.
-  /// 지금은 떠돌이 상인(3일째)에게 전설 부적을 받을 때만 줄어든다.
-  /// 파괴·포기·두 번째 거절의 -1과 왕실 주문 +1, 0이 되면 폐업은 13단계에서 붙인다.
-  int reputation = startReputation;
+  /// 평판 하트. 기획안: 판을 하트 3개로 시작하고, 0이 되면 폐업, 판이 끝난다.
+  ///
+  /// 실제 값은 영업 상태([ForgeSession.reputation])에 있다. 영업 중 파괴·포기·
+  /// 두 번째 거절의 -1을 그쪽이 바로 반영하기 때문이다. 이 판 정보는 떠돌이 상인
+  /// (-1)과 왕실 주문(판 끝 +1/-1)을 반영할 때 같은 값을 읽고 쓴다.
+  int get reputation => _session?.reputation ?? _reputation;
+  set reputation(int value) {
+    _reputation = value;
+    _session?.reputation = value;
+  }
+
+  int _reputation = startReputation;
 
   /// 판을 시작할 때 평판 하트 수.
-  static const int startReputation = 3;
+  static const int startReputation = ForgeSession.startReputation;
+
+  /// 평판 하트를 다 잃어 대장간 문을 닫았는지(폐업). 그러면 판이 실패로 끝난다.
+  bool get isClosed => reputation <= 0;
+
+  /// 폐업했을 때 결과 화면에 보여 줄 까닭.
+  static const String closedReason = '평판 하트를 모두 잃어 대장간 문을 닫았어요';
 
   /// 오늘이 이 판의 마지막 날인지. 무한 모드는 늘 false.
   bool get isLastDay => mode.days != null && day >= mode.days!;
@@ -74,7 +102,10 @@ class RunState {
     if (done != null) return done;
     final record = session?.royalRecord;
     final RunOutcome outcome;
-    if (record == null) {
+    if (record == null && isClosed) {
+      // 왕실 주문 전에 평판 0으로 폐업한 판.
+      outcome = const RunOutcome(success: false, reason: closedReason);
+    } else if (record == null) {
       outcome = RunOutcome(
         success: true,
         reason: '${mode.days ?? day}일 영업을 모두 마쳤어요',

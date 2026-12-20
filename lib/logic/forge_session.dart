@@ -14,8 +14,12 @@
 // 그날 손님([customersToday]명)을 다 받으면 영업이 끝난다(마감).
 //
 // 아직 없는 것(뒤 단계에서 붙인다):
-// - 평판(하트), 하루 1번 공짜 거절, 폐업: 13단계
 // - (일차별 손님 수·비중은 11단계 [plan], 5일째 왕실 주문은 12단계)
+//
+// 평판(13단계): 하트 3개로 시작. 보통 손님 주문이 파괴·포기로 끝나면 -1,
+// 하루 공짜 거절(1번, 대장간 고양이가 있으면 더)을 넘긴 거절마다 -1.
+// 하트가 0이 되면 폐업([isClosed]): 손님이 더 오지 않고 판이 실패로 끝난다.
+// 왕실 주문의 +1/-1은 판 끝([RunState.finishRun])에서 한 번만 반영한다.
 //
 // 부적(9단계): [charms]에 끼운 부적이 비용, 확률, 보수·위약금·팁, 타이밍 게이지,
 // 파괴 결과에 끼어든다. 효과 계산은 charm.dart의 [CharmLoadout]이 하고,
@@ -78,6 +82,7 @@ class OrderRecord {
     required this.level,
     required this.goldChange,
     this.hammerCost = 0,
+    this.reputationChange = 0,
   });
 
   /// 며칠째 손님이었는지.
@@ -94,6 +99,9 @@ class OrderRecord {
 
   /// 이 주문을 두드리느라 쓴 망치질 비용의 합(골드).
   final int hammerCost;
+
+  /// 이 손님 때문에 바뀐 평판 하트(0 또는 -1). 하루 정산 화면에 보여 준다.
+  final int reputationChange;
 
   /// 이 손님 한 명으로 실제로 늘거나 준 골드(보수·위약금 - 망치질 비용).
   int get net => goldChange - hammerCost;
@@ -160,6 +168,17 @@ class ForgeSession {
   final Map<int, int> _interest = {};
 
   int _gold;
+
+  /// 평판 하트. 기획안: 판을 하트 3개로 시작하고, 0이 되면 폐업이다.
+  /// 판 정보([RunState.reputation])가 이 값을 읽고 쓴다(떠돌이 상인, 왕실 주문).
+  int reputation = startReputation;
+
+  /// 판을 시작할 때 평판 하트 수(하트는 이보다 많아지지 않는다).
+  static const int startReputation = 3;
+
+  /// 벌칙 없이 거절할 수 있는 기본 횟수(하루). 기획안: "하루 1번은 거절해도 벌칙이 없다".
+  static const int baseFreeRejects = 1;
+
   int _day = 0; // 0이면 아직 영업을 시작하지 않았다([startDay] 전).
   int _level = 0;
   bool _hasWeapon = false;
@@ -278,6 +297,30 @@ class ForgeSession {
   bool? get royalDelivered {
     final r = royalRecord;
     return r == null ? null : r.outcome == OrderOutcome.delivered;
+  }
+
+  // ───────────────────────── 평판(13단계) ─────────────────────────
+
+  /// 평판 하트를 다 잃어 대장간 문을 닫았는지(폐업). 그러면 손님이 더 오지 않는다.
+  bool get isClosed => reputation <= 0;
+
+  /// 오늘 벌칙 없이 거절할 수 있는 횟수: 기본 1번, 대장간 고양이가 있으면 그 횟수(더 큰 쪽).
+  int get freeRejectsPerDay => max(baseFreeRejects, charms.freeRejectsPerDay);
+
+  /// 오늘 거절한 손님 수.
+  int get rejectsToday =>
+      recordsOfDay(_day)
+          .where((r) => r.outcome == OrderOutcome.rejected)
+          .length;
+
+  /// 오늘 남은 공짜 거절 횟수. 0이면 다음 거절부터 평판 -1.
+  int get freeRejectsLeft => max(0, freeRejectsPerDay - rejectsToday);
+
+  /// 평판을 [delta]만큼 바꾼다. 0~[startReputation] 사이로 자른다. 바뀐 만큼을 돌려준다.
+  int changeReputation(int delta) {
+    final before = reputation;
+    reputation = (reputation + delta).clamp(0, startReputation);
+    return reputation - before;
   }
 
   /// 기다리는 손님을 거절할 수 있는지. 왕실 주문은 거절할 수 없다.
@@ -449,7 +492,7 @@ class ForgeSession {
   void callNextCustomer() {
     if (_offer != null || _order != null || _day == 0) return;
     final seen = recordsOfDay(_day).length;
-    if (seen >= totalCustomersToday || isBroke) return;
+    if (seen >= totalCustomersToday || isBroke || isClosed) return;
     _undo = null;
     // 보통 손님을 다 받은 뒤 마지막 자리는 왕실 주문(5일째).
     final next = todayPlan.royalOrder && seen >= customersToday
@@ -479,11 +522,15 @@ class ForgeSession {
   }
 
   /// 기다리는 손님을 돌려보낸다. 오늘 손님이 남았으면 바로 다음 손님이 들어온다.
-  /// 지금은 거절에 벌칙이 없다(하루 1번 공짜, 두 번째부터 평판 -1은 13단계).
+  /// 기획안: 하루 1번은 거절해도 벌칙이 없고, 두 번째 거절부터 평판 -1.
+  /// (대장간 고양이가 있으면 공짜 거절이 더 많다.)
   /// 왕실 주문은 거절할 수 없다(받아서 해내거나, 실패하거나).
   void rejectOffer() {
     final offer = _offer;
     if (offer == null || offer.isRoyal) return;
+    _undo = null;
+    // 공짜 거절이 남았는지 먼저 본다(이번 거절을 기록하기 전에).
+    final penalty = freeRejectsLeft > 0 ? 0 : changeReputation(-1);
     _records.add(
       OrderRecord(
         day: _day,
@@ -491,6 +538,7 @@ class ForgeSession {
         outcome: OrderOutcome.rejected,
         level: offer.startLevel,
         goldChange: 0,
+        reputationChange: penalty,
       ),
     );
     _offer = null;
@@ -533,6 +581,14 @@ class ForgeSession {
         change = 0;
     }
     _gold += change;
+    // 평판: 보통 손님 주문이 파괴·포기로 끝나면 -1.
+    // 왕실 주문은 판 끝(RunState.finishRun)에서 성공 +1 / 실패 -1을 한 번만 반영한다.
+    final repChange =
+        !order.isRoyal &&
+            (outcome == OrderOutcome.destroyed ||
+                outcome == OrderOutcome.gaveUp)
+        ? changeReputation(-1)
+        : 0;
     _records.add(
       OrderRecord(
         day: _day,
@@ -541,6 +597,7 @@ class ForgeSession {
         level: _level,
         goldChange: change,
         hammerCost: _orderSpent,
+        reputationChange: repChange,
       ),
     );
     _order = null;
@@ -724,6 +781,7 @@ class ForgeSession {
     _orderSpent = snap.orderSpent;
     _hammerCount = snap.hammerCount;
     _bestLevel = snap.bestLevel;
+    reputation = snap.reputation; // 파괴로 잃은 평판도 되돌린다.
     _records.removeRange(snap.recordCount, _records.length);
     _lastResult = null;
     _lastTiming = null;
@@ -744,6 +802,7 @@ class ForgeSession {
     orderSpent: _orderSpent,
     hammerCount: _hammerCount,
     bestLevel: _bestLevel,
+    reputation: reputation,
     recordCount: _records.length,
     heat: engine.failStreak,
     charms: charms.memo(),
@@ -830,6 +889,7 @@ class _Snapshot {
     required this.orderSpent,
     required this.hammerCount,
     required this.bestLevel,
+    required this.reputation,
     required this.recordCount,
     required this.heat,
     required this.charms,
@@ -842,6 +902,7 @@ class _Snapshot {
   final int orderSpent;
   final int hammerCount;
   final int bestLevel;
+  final int reputation;
   final int recordCount;
   final int heat;
   final LoadoutMemo charms;

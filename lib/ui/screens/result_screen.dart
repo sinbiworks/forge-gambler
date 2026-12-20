@@ -22,7 +22,7 @@ class ResultArgs {
 /// 11. 결과 화면. 한 판이 끝나면 성공·실패를 보여 주고, '홈으로'를 누르면 홈으로 간다.
 ///
 /// 5일째 왕실 주문을 납품하면 성공, 왕실 주문에 실패하거나 골드가 바닥나면 실패다.
-/// 평판 0 폐업은 13단계에서 더한다.
+/// 평판 하트를 모두 잃어 폐업해도 실패다.
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.args});
 
@@ -86,6 +86,10 @@ class ResultScreen extends StatelessWidget {
       if (best != null) lines.add('최고 납품 +$best');
     }
     lines.add('남은 골드 ${run.gold}');
+    lines.add(
+      '남은 평판 ${'♥' * run.reputation.clamp(0, RunState.startReputation)}'
+      '${'♡' * (RunState.startReputation - run.reputation).clamp(0, RunState.startReputation)}',
+    );
     return lines.join('\n');
   }
 }

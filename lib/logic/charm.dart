@@ -21,7 +21,7 @@
 //   - 시도 뒤: refundOnDown, failToDestroy, undo
 //   - 돈: deliverBonusGold, scrapGold, dailyInterest, shopDiscount
 //   - 아직 없는 기능에 기대는 것: extraCustomer(하루 손님, 지금도 효과 남),
-//     freeReject(평판, 13단계 뒤 효과 남)
+//     freeReject(평판, 13단계부터 효과 남)
 
 import 'dart:math';
 
@@ -140,7 +140,7 @@ enum CharmEffectType {
   /// 하루 손님 +count명(단골 명함).
   extraCustomer,
 
-  /// 하루 perDay번까지 거절해도 평판이 줄지 않는다(대장간 고양이). 평판은 13단계.
+  /// 하루 perDay번까지 거절해도 평판이 줄지 않는다(대장간 고양이).
   freeReject,
 
   /// 모든 시도 성공 +bonus%p(흑철 모루).
@@ -518,6 +518,11 @@ class CharmLoadout {
 
   /// 하루 손님 수에 더할 값(단골 명함).
   int get extraCustomers => _sum(CharmEffectType.extraCustomer, 'count', 1);
+
+  /// 하루에 벌칙 없이 거절할 수 있는 횟수(대장간 고양이). 부적이 없으면 0.
+  /// 기본 공짜 거절 1번과는 더하지 않고 큰 쪽을 쓴다(ForgeSession.freeRejectsPerDay):
+  /// 설명이 "하루 2번까지"라서.
+  int get freeRejectsPerDay => _sum(CharmEffectType.freeReject, 'perDay', 1);
 
   /// 하루 정산 때 [gold]에 붙는 이자(비밀 금고: 5%, 최대 30골드). 없으면 0.
   int interestFor(int gold) {

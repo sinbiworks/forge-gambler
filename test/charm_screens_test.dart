@@ -218,6 +218,9 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('charm-empowered-mark')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^기름 먹인 숫돌 \(일반, 강화\)')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^기름 먹인 숫돌 \(일반, 강화\)')),
+      findsOneWidget,
+    );
   });
 }

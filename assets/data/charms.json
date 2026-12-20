@@ -470,8 +470,8 @@
       "glyph": "냥",
       "rarity": "rare",
       "locked": true,
-      "text": "하루 2번까지 거절해도 평판이 줄지 않아요 (평판은 곧 열려요)",
-      "empoweredText": "하루 3번까지 거절해도 평판이 줄지 않아요 (평판은 곧 열려요)",
+      "text": "하루 2번까지 거절해도 평판이 줄지 않아요",
+      "empoweredText": "하루 3번까지 거절해도 평판이 줄지 않아요",
       "effects": [
         {
           "type": "freeReject",

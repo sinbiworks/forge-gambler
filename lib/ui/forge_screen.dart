@@ -120,6 +120,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                   onHome: () => confirmLeaveRun(context),
                   onCloseDay: _closeDay,
                   onBroke: _endBroke,
+                  onClosed: _endClosed,
                 )
               : Center(
                   child: Text(
@@ -140,6 +141,20 @@ class _ForgeScreenState extends State<ForgeScreen> {
     // 비밀 금고 이자 같은 하루 정산을 한 번 한다(같은 날 두 번 불러도 한 번만).
     _run.session?.settleDay();
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
+  }
+
+  /// 평판 하트를 다 잃어 폐업했을 때: 판을 실패로 끝내고 결과 화면으로.
+  void _endClosed() {
+    final outcome = _run.finishRun();
+    Navigator.pushReplacementNamed(
+      context,
+      Routes.result,
+      arguments: ResultArgs(
+        success: outcome.success,
+        run: _run,
+        reason: outcome.reason,
+      ),
+    );
   }
 
   /// 골드가 바닥나 더 영업할 수 없을 때: 판을 실패로 끝내고 결과 화면으로.
@@ -163,6 +178,7 @@ class _ForgeBody extends StatefulWidget {
     required this.onHome,
     required this.onCloseDay,
     required this.onBroke,
+    required this.onClosed,
     this.clock,
   });
 
@@ -171,6 +187,9 @@ class _ForgeBody extends StatefulWidget {
   final VoidCallback onHome;
   final VoidCallback onCloseDay;
   final VoidCallback onBroke;
+
+  /// 평판 0으로 폐업했을 때 [결과 보기].
+  final VoidCallback onClosed;
   final GaugeClock? clock;
 
   @override
@@ -385,7 +404,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         backgroundColor: Palette.night,
         title: const Text('포기할까요?', style: TextStyle(color: Palette.text)),
         content: Text(
-          '무기를 손님에게 돌려주고 위약금 $penalty골드를 내요.',
+          // 왕실 주문 포기는 판 끝에서 평판 -1을 한 번만 반영한다(같은 문장으로 알린다).
+          '무기를 손님에게 돌려주고 위약금 $penalty골드를 내요.\n평판 하트도 1개 잃어요.',
           style: const TextStyle(color: Palette.textDim),
         ),
         actions: [
@@ -642,7 +662,10 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             _dimButton(
               key: const ValueKey('reject'),
               label: '거절',
-              subLabel: '다음 손님으로',
+              // 하루 공짜 거절이 남았으면 그 횟수, 다 썼으면 평판 -1을 미리 알린다.
+              subLabel: _s.freeRejectsLeft > 0
+                  ? '공짜 ${_s.freeRejectsLeft}번 남음'
+                  : '평판 ♥ -1',
               width: half,
               onPressed: _onReject,
             )
@@ -760,6 +783,20 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
 
     final record = _s.lastRecord;
     final summary = record == null ? null : _recordSummary(record);
+
+    // 평판 하트를 다 잃었으면 폐업: 결과 화면으로 간다(골드 바닥보다 먼저 본다).
+    if (_s.isClosed) {
+      return PixelButton(
+        key: const ValueKey('closed-result'),
+        label: '결과 보기',
+        subLabel: '평판을 모두 잃었어요',
+        width: width,
+        height: 72,
+        fontSize: 22,
+        enabled: !_locked,
+        onPressed: widget.onClosed,
+      );
+    }
 
     if (_s.isBroke) {
       return PixelButton(
@@ -928,12 +965,16 @@ class _TopBar extends StatelessWidget {
 }
 
 /// 끝난 손님 기록을 짧은 한 줄로. 예) "납품 +30골드", "파괴 · 위약금 -10골드".
-String _recordSummary(OrderRecord r) => switch (r.outcome) {
-  OrderOutcome.delivered => '납품 +${r.goldChange}골드',
-  OrderOutcome.destroyed => '위약금 ${r.goldChange}골드',
-  OrderOutcome.gaveUp => '포기 · 위약금 ${r.goldChange}골드',
-  OrderOutcome.rejected => '거절',
-};
+/// 평판이 줄었으면 끝에 " · 평판 -1"을 붙인다.
+String _recordSummary(OrderRecord r) {
+  final text = switch (r.outcome) {
+    OrderOutcome.delivered => '납품 +${r.goldChange}골드',
+    OrderOutcome.destroyed => '위약금 ${r.goldChange}골드',
+    OrderOutcome.gaveUp => '포기 · 위약금 ${r.goldChange}골드',
+    OrderOutcome.rejected => '거절',
+  };
+  return r.reputationChange < 0 ? '$text · 평판 ${r.reputationChange}' : text;
+}
 
 /// 손님 카드: 얼굴, 이름, 한마디, 그리고 주문 카드의 다섯 가지 정보
 /// (무기와 지금 단계, 목표 단계, 보수, 위약금, 초과 단계당 팁).

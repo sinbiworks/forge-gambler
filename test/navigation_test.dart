@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/app.dart';
+import 'package:forge_gambler/logic/run_state.dart';
 import 'package:forge_gambler/ui/forge_screen.dart';
 import 'package:forge_gambler/ui/screens/day_summary_screen.dart';
 import 'package:forge_gambler/ui/screens/home_screen.dart';
@@ -48,8 +49,13 @@ Future<void> waitForForge(WidgetTester tester) async {
 }
 
 /// 오늘 남은 손님을 모두 거절해 하루 손님 3명을 채운다(거절도 한 명으로 센다).
-Future<void> rejectRest(WidgetTester tester) async {
+/// [keepHearts]면 거절하기 전에 평판 하트를 채워, 거절로 폐업하지 않게 한다(13단계).
+Future<void> rejectRest(WidgetTester tester, {bool keepHearts = true}) async {
   for (var i = 0; i < 3 && find.text('거절').evaluate().isNotEmpty; i++) {
+    if (keepHearts) {
+      tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!.reputation =
+          RunState.startReputation;
+    }
     await tester.tap(find.text('거절'));
     await tester.pump();
   }
@@ -184,6 +190,34 @@ void main() {
     // 홈 아래에는 타이틀만 남아 있다: 타이틀로를 누르면 바로 타이틀.
     await tapText(tester, '타이틀로');
     expect(onTop(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('거절로 평판 하트를 다 잃으면 폐업: 결과 화면에 실패와 까닭이 나온다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    await waitForForge(tester);
+
+    // 하루 첫 거절은 공짜, 두 번째부터 하트 -1. 하트를 1개로 해 두고 두 번 거절한다.
+    final run = tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!;
+    run.reputation = 1;
+    await tester.pump();
+    expect(find.text('공짜 1번 남음'), findsOneWidget);
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+    expect(find.text('평판 ♥ -1'), findsOneWidget);
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+    expect(textOf(tester, 'hearts'), '♡♡♡');
+    expect(find.byKey(const ValueKey('closed-result')), findsOneWidget);
+
+    await tapText(tester, '결과 보기');
+    expect(onTop(ResultScreen), findsOneWidget);
+    expect(textOf(tester, 'result-title'), '실패…');
+    expect(textOf(tester, 'result-reason'), RunState.closedReason);
+    await tapText(tester, '홈으로');
+    expect(onTop(HomeScreen), findsOneWidget);
   });
 
   testWidgets('영업 중 홈을 누르면 한 번 묻고, 그만두기를 누르면 홈으로 간다', (tester) async {

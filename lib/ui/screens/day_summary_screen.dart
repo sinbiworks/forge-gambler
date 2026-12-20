@@ -14,7 +14,7 @@ import 'result_screen.dart';
 /// - 마지막 날이 아니면: 부적 상점 또는 바로 다음 날 영업
 ///   (3일째는 떠돌이 상인도 찾아온다. 상인을 만나지 않고 넘어가면 상인은 떠난다)
 /// - 마지막 날이면: 결과 화면(왕실 주문을 납품했으면 성공, 못 했으면 실패)
-/// 평판 변화는 13단계에서 더한다.
+/// 평판이 줄어든 손님 줄에는 "♥-1"을 붙이고, 아래에 오늘 평판 변화와 남은 하트를 보여 준다.
 class DaySummaryScreen extends StatelessWidget {
   const DaySummaryScreen({super.key, required this.run});
 
@@ -152,7 +152,8 @@ class _DayRecords extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${r.order.kind.label} ${_what(r)}',
+                      '${r.order.kind.label} ${_what(r)}'
+                      '${r.reputationChange < 0 ? ' ♥${r.reputationChange}' : ''}',
                       style: style,
                     ),
                   ),
@@ -173,6 +174,15 @@ class _DayRecords extends StatelessWidget {
               Palette.glowGold,
               key: const ValueKey('day-interest'),
             ),
+          // 평판: 오늘 잃은 하트와 남은 하트.
+          _line(
+            '평판',
+            '${_repChange(records)}  '
+                '${'♥' * session.reputation.clamp(0, ForgeSession.startReputation)}'
+                '${'♡' * (ForgeSession.startReputation - session.reputation).clamp(0, ForgeSession.startReputation)}',
+            Palette.heart,
+            key: const ValueKey('day-reputation'),
+          ),
           _line(
             '오늘 손익',
             _signed(net),
@@ -206,6 +216,12 @@ class _DayRecords extends StatelessWidget {
   }
 
   /// 무슨 일이 있었는지 짧게. 예) "+6 납품", "+5에서 파괴", "포기", "거절".
+  /// 오늘 평판 변화 합. 줄지 않았으면 "그대로".
+  static String _repChange(List<OrderRecord> records) {
+    final total = records.fold<int>(0, (sum, r) => sum + r.reputationChange);
+    return total == 0 ? '그대로' : '$total';
+  }
+
   static String _what(OrderRecord r) => switch (r.outcome) {
     OrderOutcome.delivered => '+${r.level} 납품',
     OrderOutcome.destroyed =>

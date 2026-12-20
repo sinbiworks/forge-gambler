@@ -52,8 +52,8 @@ ForgeSession atRoyal(Order royal, {List<String> charms = const []}) {
     expect(s.addCharm(catalog.byId(id)!), isTrue, reason: id);
   }
   s.startDay(5);
-  s.rejectOffer();
-  s.rejectOffer();
+  skip(s);
+  skip(s);
   return s;
 }
 
@@ -70,9 +70,9 @@ void main() {
       s.startDay(5);
       expect(s.totalCustomersToday, 3);
       expect(s.offer!.isRoyal, isFalse);
-      s.rejectOffer();
+      skip(s);
       expect(s.offer!.isRoyal, isFalse);
-      s.rejectOffer();
+      skip(s);
       final royal = s.offer!;
       expect(royal.isRoyal, isTrue);
       expect(royal.target, 8);
@@ -93,7 +93,7 @@ void main() {
         s.startDay(d);
         for (var i = 0; i < 3; i++) {
           expect(s.offer!.isRoyal, isFalse, reason: '$d일째');
-          s.rejectOffer();
+          skip(s);
         }
         expect(s.isDayDone, isTrue);
       }
@@ -110,7 +110,7 @@ void main() {
     test('왕실 주문은 거절할 수 없다', () {
       final s = atRoyal(royalWith(RoyalRule.doubleCost));
       expect(s.canReject, isFalse);
-      s.rejectOffer();
+      skip(s);
       expect(s.offer!.isRoyal, isTrue, reason: '거절해도 그대로 남는다');
       expect(s.isDayDone, isFalse);
     });
@@ -125,7 +125,7 @@ void main() {
       expect(s.totalCustomersToday, 4);
       for (var i = 0; i < 3; i++) {
         expect(s.offer!.isRoyal, isFalse);
-        s.rejectOffer();
+        skip(s);
       }
       expect(s.offer!.isRoyal, isTrue);
     });
@@ -269,3 +269,9 @@ void main() {
     });
   });
 }
+
+/// 손님을 넘기려고 거절한다. 거절이 쌓여 평판으로 폐업하지 않게(13단계)
+/// 하트를 채운 뒤 거절한다. 이 파일은 평판이 아니라 손님 순서를 본다.
+void skip(ForgeSession s) => s
+  ..reputation = ForgeSession.startReputation
+  ..rejectOffer();

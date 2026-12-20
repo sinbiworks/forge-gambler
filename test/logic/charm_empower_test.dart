@@ -112,7 +112,11 @@ void main() {
       );
       final coal = charm('charcoal').empower();
       expect(paramOf(coal, CharmEffectType.costDelta, 'value'), -2);
-      expect(paramOf(coal, CharmEffectType.costDelta, 'min'), 1, reason: '조건 값');
+      expect(
+        paramOf(coal, CharmEffectType.costDelta, 'min'),
+        1,
+        reason: '조건 값',
+      );
     });
 
     test('대가로 붙은 나쁜 수치는 그대로 둔다', () {
@@ -155,7 +159,11 @@ void main() {
 
     test('횟수도 1.5배를 반올림한다(판당 1번 → 2번, 판당 2번 → 3번)', () {
       expect(
-        paramOf(charm('phoenix_ash').empower(), CharmEffectType.revive, 'perRun'),
+        paramOf(
+          charm('phoenix_ash').empower(),
+          CharmEffectType.revive,
+          'perRun',
+        ),
         2,
       );
       final insurance = charm('rusty_insurance').empower();

@@ -178,9 +178,7 @@ class _MerchantScreenState extends State<MerchantScreen> {
     final owned = here
         ? (run.session?.charms.charms ?? const <Charm>[])
         : const <Charm>[];
-    final defaultNotice = !here
-        ? '상인이 짐을 싸서 떠났어요'
-        : '둘 중 하나만 고를 수 있어요';
+    final defaultNotice = !here ? '상인이 짐을 싸서 떠났어요' : '둘 중 하나만 고를 수 있어요';
     // 전설 부적 쪽 안내 한 줄.
     final legendNote = offers.isEmpty
         ? '상인이 내놓을 전설 부적이 없대요(해금한 전설 부적을 다 가졌어요)'
