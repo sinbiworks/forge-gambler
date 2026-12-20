@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../meta/upgrades.dart';
 import 'charm.dart';
 import 'charm_shop.dart';
 import 'enhance_engine.dart';
@@ -28,9 +29,32 @@ enum RunMode {
 /// 넘겨주기 때문에 골드와 무기가 이어진다. 화면은 이 객체를 읽고 쓰기만 한다.
 /// 자동 저장(14단계)은 [RunSave]가 이 객체를 JSON 하나로 바꿔 저장한다.
 class RunState {
-  RunState({this.mode = RunMode.normal, ForgeSession? session}) {
+  RunState({
+    this.mode = RunMode.normal,
+    ForgeSession? session,
+    RunPerks perks = RunPerks.none,
+  }) // 이름 있는 매개변수는 _로 시작할 수 없어서 따로 넘긴다.
+    // ignore: prefer_initializing_formals
+    : _perks = perks {
+    _reputation = maxReputation;
     this.session = session;
   }
+
+  /// 명성 상점의 영구 강화와 해금을 이 판에 적용한 값(16단계).
+  /// 새 판의 영업 화면이 처음 열릴 때([applyPerks]) 정하고, 판 저장에 함께 넣는다
+  /// (판 도중에 명성 상점에서 더 사도 진행 중인 판은 바뀌지 않는다).
+  RunPerks get perks => _perks;
+  RunPerks _perks;
+
+  /// 새 판에 영구 강화를 적용한다. 영업 상태를 끼우기 전에 부른다.
+  void applyPerks(RunPerks perks) {
+    _perks = perks;
+    _reputation = maxReputation;
+    _shop = null; // 해금 목록이 바뀌었으니 상점을 새로 만든다.
+  }
+
+  /// 이 판의 평판 하트 최대치(기본 3, 믿음직한 간판이면 4).
+  int get maxReputation => startReputation + perks.extraHearts;
 
   final RunMode mode;
 
@@ -47,7 +71,11 @@ class RunState {
     final old = _session;
     if (old != null) _reputation = old.reputation;
     _session = value;
-    if (value != null) value.reputation = _reputation;
+    if (value != null) {
+      value.maxReputation = maxReputation;
+      value.successBonus = perks.successBonus;
+      value.reputation = _reputation;
+    }
   }
 
   ForgeSession? _session;
@@ -76,7 +104,7 @@ class RunState {
     _session?.reputation = value;
   }
 
-  int _reputation = startReputation;
+  late int _reputation;
 
   /// 판을 시작할 때 평판 하트 수.
   static const int startReputation = ForgeSession.startReputation;
@@ -113,7 +141,7 @@ class RunState {
         reason: '${mode.days ?? day}일 영업을 모두 마쳤어요',
       );
     } else if (record.outcome == OrderOutcome.delivered) {
-      reputation = min(startReputation, reputation + 1);
+      reputation = min(maxReputation, reputation + 1);
       outcome = RunOutcome(
         success: true,
         reason: '왕실 주문을 +${record.level}로 납품했어요!\n대장간 이름이 왕국에 퍼졌어요',
@@ -259,7 +287,8 @@ class RunState {
   CharmShop? get shop {
     final catalog = _charmCatalog;
     if (catalog == null) return null;
-    return _shop ??= CharmShop(catalog: catalog, rules: shopRulesFor(mode));
+    return _shop ??= CharmShop(catalog: catalog, rules: shopRulesFor(mode))
+      ..unlockedIds = perks.unlockedCharmIds;
   }
 
   /// [mode]의 상점 규칙.
@@ -317,6 +346,7 @@ class RunSave {
       },
       'shopPaid': run.shop?.paidPrices ?? const <String, int>{},
       'unlocked': run.shop?.unlockedIds?.toList(),
+      'perks': run.perks.toSave(),
     };
   }
 
@@ -329,12 +359,16 @@ class RunSave {
   }) {
     try {
       if (json['version'] != version) return null;
-      final run = RunState(mode: RunMode.values.byName(json['mode'] as String))
-        ..day = (json['day'] as num).toInt()
-        ..charmCatalog = catalog;
+      final run =
+          RunState(
+              mode: RunMode.values.byName(json['mode'] as String),
+              perks: RunPerks.fromSave((json['perks'] as Map?)?.cast()),
+            )
+            ..day = (json['day'] as num).toInt()
+            ..charmCatalog = catalog;
       final session = ForgeSession(
         EnhanceEngine(table),
-        charms: CharmLoadout(slots: catalog.slots),
+        charms: CharmLoadout(slots: catalog.slots + run.perks.extraSlots),
         plan: run.plan,
       )..loadSave((json['session'] as Map).cast(), catalog);
       // 영업 상태에 저장된 평판이 판의 평판이다(끼울 때 덮어쓰지 않게 먼저 맞춘다).

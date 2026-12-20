@@ -20,6 +20,7 @@ import '../settings/app_settings.dart';
 import 'anvil_painter.dart';
 import 'charm_badge.dart';
 import 'customer_portrait.dart';
+import 'forge_look.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
 import 'screens/game_page.dart';
@@ -90,18 +91,77 @@ class _ForgeScreenState extends State<ForgeScreen> {
       final catalog = await loadCharmCatalog();
       if (!mounted) return;
       _run.charmCatalog = catalog;
+      // 명성 상점 영구 강화(16단계): 시작 골드, 부적 칸, 하트, 성공 보정, 해금한 부적.
+      final profile = AutoSave.instance.profile;
+      _run.applyPerks(profile.perksFor(catalog));
+      final perks = _run.perks;
       final session = ForgeSession(
         EnhanceEngine(table),
-        charms: CharmLoadout(slots: catalog.slots),
+        startGold: ForgeSession.defaultStartGold + perks.startGoldBonus,
+        charms: CharmLoadout(slots: catalog.slots + perks.extraSlots),
         plan: _run.plan,
-      )..startDay(_run.day);
+      );
+      session.startDay(_run.day);
       _run.session = session;
       setState(() => _session = session);
       AutoSave.instance.save(_run); // 새 판: 첫 손님이 온 자리부터 저장한다.
+      // 시작 부적 고르기(명성 상점 영구 강화): 일반 부적 3장 중 1장을 끼우고 시작한다.
+      if (profile.canPickStarter) {
+        await _pickStarter(profile.starterChoices(catalog, Random()));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);
     }
+  }
+
+  /// 시작 부적 3장 중 1장을 고르는 창. 고르지 않고 닫아도 된다.
+  Future<void> _pickStarter(List<Charm> choices) async {
+    if (choices.isEmpty || !mounted) return;
+    final picked = await showDialog<Charm>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('starter-pick'),
+        backgroundColor: Palette.night,
+        shape: const RoundedRectangleBorder(),
+        title: const Text(
+          '시작 부적을 하나 골라요',
+          style: TextStyle(color: Palette.text, fontSize: 18),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final c in choices)
+              ListTile(
+                key: ValueKey('starter-${c.id}'),
+                leading: CharmBadge(charm: c, size: 40),
+                title: Text(
+                  c.name,
+                  style: const TextStyle(color: Palette.text),
+                ),
+                subtitle: Text(
+                  c.text,
+                  style: const TextStyle(color: Palette.textDim, fontSize: 12),
+                ),
+                onTap: () => Navigator.of(dialogContext).pop(c),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text(
+              '고르지 않기',
+              style: TextStyle(color: Palette.textDim),
+            ),
+          ),
+        ],
+      ),
+    );
+    final session = _session;
+    if (picked == null || session == null || !mounted) return;
+    setState(() => session.addCharm(picked));
+    AutoSave.instance.save(_run);
   }
 
   @override
@@ -221,6 +281,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   // 파괴 직후에는 1.2초 동안 버튼을 잠가서, 연타하다가 부서진 걸
   // 못 보고 바로 다음 무기로 넘어가는 일을 막는다(기획안: 파괴는 1.2초 연출).
   bool _locked = false;
+
+  /// 입힌 치장(16단계). 영업 중에는 명성 상점에 갈 수 없어 화면이 열릴 때 한 번 읽는다.
+  final ForgeLook _look = ForgeLook.of(AutoSave.instance.profile);
 
   /// 광고를 보여 주는 중(버튼을 두 번 누르지 못하게).
   bool _adBusy = false;
@@ -477,13 +540,16 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             child: Column(
               children: [
                 _buildNavRow(),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                SignBanner(look: _look, height: 22),
+                const SizedBox(height: 6),
                 _TopBar(
                   dayLabel: widget.run.dayLabel,
                   gold: _s.gold,
                   customers:
                       '손님 ${_s.customersSeenToday}/${_s.totalCustomersToday}',
                   hearts: widget.run.reputation,
+                  maxHearts: widget.run.maxReputation,
                 ),
                 // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
                 if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
@@ -622,16 +688,21 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         return Column(
           children: [
             Expanded(
-              child: Transform.translate(
-                offset: Offset(shake, 0),
-                child: CustomPaint(
-                  painter: AnvilPainter(
-                    level: _s.level,
-                    hasWeapon: _s.hasWeapon,
-                    weapon: _s.weapon,
-                    flash: flash,
+              // 벽 장식(치장)은 흔들리지 않는 배경, 모루와 무기만 흔들린다.
+              child: CustomPaint(
+                painter: WallDecorPainter(_look.wall),
+                child: Transform.translate(
+                  offset: Offset(shake, 0),
+                  child: CustomPaint(
+                    painter: AnvilPainter(
+                      level: _s.level,
+                      hasWeapon: _s.hasWeapon,
+                      weapon: _s.weapon,
+                      flash: flash,
+                      look: _look,
+                    ),
+                    child: const SizedBox.expand(),
                   ),
-                  child: const SizedBox.expand(),
                 ),
               ),
             ),
@@ -746,6 +817,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             width: half,
             height: 72,
             fontSize: 22,
+            color: _look.hammerColors[0],
+            pressedColor: _look.hammerColors[1],
+            shadowColor: _look.hammerColors[2],
             enabled: canMore && !_locked,
             fireOnDown: true, // 망치와 똑같이 손가락이 닿는 순간으로 판정한다
             onPressed: _onHammer,
@@ -787,6 +861,10 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             width: hammerWidth,
             height: 72,
             fontSize: 26,
+            // 망치 치장: 버튼 색만 바뀐다.
+            color: _look.hammerColors[0],
+            pressedColor: _look.hammerColors[1],
+            shadowColor: _look.hammerColors[2],
             enabled: !_locked,
             fireOnDown: true, // 손가락이 닿는 순간으로 판정한다
             onPressed: _onHammer,
@@ -885,6 +963,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     fontSize: 20,
     enabled: !_locked && !_adBusy,
     color: Palette.glowBlue,
+    pressedColor: const Color(0xFF3A86CC),
+    shadowColor: const Color(0xFF1E4A78),
     onPressed: _onAdRevive,
   );
 
@@ -980,9 +1060,13 @@ class _TopBar extends StatelessWidget {
     required this.gold,
     required this.customers,
     required this.hearts,
+    this.maxHearts = RunState.startReputation,
   });
 
   final String dayLabel;
+
+  /// 하트 최대치(기본 3, 믿음직한 간판이면 4).
+  final int maxHearts;
   final int gold;
   final String customers;
 
@@ -1023,8 +1107,8 @@ class _TopBar extends StatelessWidget {
         const Spacer(),
         // 평판 하트 (♥ 글자는 기기 기본 글꼴로 그림). 잃은 하트는 빈 하트로 남긴다.
         Text(
-          '♥' * hearts.clamp(0, RunState.startReputation) +
-              '♡' * (RunState.startReputation - hearts).clamp(0, 3),
+          '♥' * hearts.clamp(0, maxHearts) +
+              '♡' * (maxHearts - hearts).clamp(0, maxHearts),
           key: const ValueKey('hearts'),
           style: const TextStyle(fontSize: 18, color: Palette.heart),
         ),

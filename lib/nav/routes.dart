@@ -37,7 +37,7 @@ class Routes {
   static const forge = '/forge'; // 4. 영업 (망치질)
   static const daySummary = '/day-summary'; // 5. 하루 정산
   static const shop = '/shop'; // 6. 부적 상점 (하루가 끝나면)
-  static const cosmeticShop = '/cosmetic-shop'; // 7. 명성·치장 상점
+  static const cosmeticShop = '/cosmetic-shop'; // 7. 명성 상점(영구 강화·해금·치장, 16단계)
   static const codex = '/codex'; // 8. 도감
   static const records = '/records'; // 9. 기록
   static const settings = '/settings'; // 10. 설정

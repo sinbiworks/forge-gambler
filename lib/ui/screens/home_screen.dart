@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/table_loader.dart';
 import '../../nav/routes.dart';
 import '../../save/auto_save.dart';
+import '../forge_look.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
@@ -20,6 +21,13 @@ class HomeScreen extends StatelessWidget {
       title: '홈',
       showHome: false,
       children: [
+        // 대장간 간판(치장, 16단계). 명성 상점에서 바꾸면 돌아왔을 때 바뀌어 있다.
+        ListenableBuilder(
+          listenable: AutoSave.instance.profile,
+          builder: (context, _) =>
+              SignBanner(look: ForgeLook.of(AutoSave.instance.profile)),
+        ),
+        const SizedBox(height: 12),
         const Text(
           '오늘은 무엇을 할까요?',
           style: TextStyle(fontSize: 16, color: Palette.textDim),
@@ -44,9 +52,14 @@ class HomeScreen extends StatelessWidget {
           primary: AutoSave.instance.savedRun.value == null,
           onPressed: () => Navigator.pushNamed(context, Routes.modeSelect),
         ),
-        MenuButton(
-          label: '명성·치장 상점',
-          onPressed: () => Navigator.pushNamed(context, Routes.cosmeticShop),
+        ListenableBuilder(
+          listenable: AutoSave.instance.profile,
+          builder: (context, _) => MenuButton(
+            key: const ValueKey('menu-fame-shop'),
+            label: '명성·치장 상점',
+            subLabel: '명성 ${AutoSave.instance.profile.fame}',
+            onPressed: () => Navigator.pushNamed(context, Routes.cosmeticShop),
+          ),
         ),
         MenuButton(
           label: '도감',

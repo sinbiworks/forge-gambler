@@ -212,7 +212,7 @@ class _MerchantScreenState extends State<MerchantScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          '평판 ${'♥' * hearts}${'♡' * (RunState.startReputation - hearts).clamp(0, 3)}',
+          '평판 ${'♥' * hearts}${'♡' * (widget.run.maxReputation - hearts).clamp(0, widget.run.maxReputation)}',
           key: const ValueKey('merchant-hearts'),
           style: const TextStyle(fontSize: 18, color: Palette.heart),
         ),

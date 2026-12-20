@@ -23,6 +23,7 @@ import '../ads/ad_service.dart';
 import '../logic/charm.dart';
 import '../logic/enhance_table.dart';
 import '../logic/run_state.dart';
+import '../meta/profile.dart';
 import '../settings/app_settings.dart';
 import 'save_store.dart';
 
@@ -62,6 +63,10 @@ class AutoSave {
   static const String runKey = 'run_save';
   static const String settingsKey = 'settings';
   static const String adsKey = 'ads';
+  static const String profileKey = 'profile';
+
+  /// 판을 넘어 남는 기록(16단계): 명성, 영구 강화, 해금, 치장. 바뀔 때마다 저장한다.
+  final Profile profile = Profile();
 
   /// 전면 광고 규칙(15단계): 설치 시각과 끝낸 판 수. 앱을 켤 때 읽고, 판이 끝날 때마다 쓴다.
   InterstitialPolicy adPolicy = InterstitialPolicy(installedAt: DateTime.now());
@@ -104,9 +109,24 @@ class AutoSave {
         await _store.write(adsKey, jsonEncode(adPolicy.toSave()));
       }
     } catch (_) {}
+    profile.removeListener(_saveProfile);
+    try {
+      final saved = await _store.read(profileKey);
+      if (saved != null) {
+        final json = (jsonDecode(saved) as Map).cast<String, Object?>();
+        if (json['version'] == Profile.version) profile.loadSave(json);
+      }
+    } catch (_) {}
+    profile.addListener(_saveProfile);
     // 설정을 바꿀 때마다 저장한다.
     AppSettings.instance.removeListener(_saveSettings);
     AppSettings.instance.addListener(_saveSettings);
+  }
+
+  void _saveProfile() {
+    unawaited(
+      _store.write(profileKey, jsonEncode(profile.toSave())).catchError((_) {}),
+    );
   }
 
   void _saveSettings() {
@@ -231,5 +251,8 @@ class AutoSave {
     _store = store ?? MemorySaveStore();
     savedRun.value = null;
     adPolicy = InterstitialPolicy(installedAt: DateTime.now());
+    profile.removeListener(_saveProfile);
+    profile.reset();
+    profile.addListener(_saveProfile);
   }
 }

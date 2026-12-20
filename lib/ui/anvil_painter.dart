@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../logic/weapon.dart';
+import 'forge_look.dart';
 import 'palette.dart';
 import 'weapon_sprites.dart';
 
@@ -28,7 +29,11 @@ class AnvilPainter extends CustomPainter {
     required this.hasWeapon,
     this.weapon = WeaponKind.sword,
     this.flash = 0,
+    this.look = ForgeLook.plain,
   });
+
+  /// 입힌 치장(16단계): 모루 색과 무기 외형 색. 확률과는 상관없다.
+  final ForgeLook look;
 
   /// 무기 강화 단계. 모습 등급(녹슨 쇠 → 문양 강철 → 보석 장식 → 전설)과 빛 색을 정한다.
   final int level;
@@ -80,20 +85,26 @@ class AnvilPainter extends CustomPainter {
       );
     }
 
-    block(-14, 0, 26, 1, Palette.ironLight); // 윗면 빛 받는 줄
-    block(-14, 1, 26, 3, Palette.iron); // 윗판
-    block(-19, 1, 5, 2, Palette.iron); // 왼쪽 뿔
-    block(-17, 3, 3, 1, Palette.iron);
-    block(-7, 4, 14, 3, Palette.stoneDark); // 허리
-    block(-11, 7, 22, 2, Palette.iron); // 받침
-    block(-12, 9, 24, 3, Palette.stoneDark); // 바닥
+    // 치장 모루면 색만 바뀐다 [윗면 빛, 몸통, 그늘].
+    final c = look.anvilColors;
+    block(-14, 0, 26, 1, c[0]); // 윗면 빛 받는 줄
+    block(-14, 1, 26, 3, c[1]); // 윗판
+    block(-19, 1, 5, 2, c[1]); // 왼쪽 뿔
+    block(-17, 3, 3, 1, c[1]);
+    block(-7, 4, 14, 3, c[2]); // 허리
+    block(-11, 7, 22, 2, c[1]); // 받침
+    block(-12, 9, 24, 3, c[2]); // 바닥
   }
 
   void _paintWeapon(Canvas canvas, double cx, double anvilTop, double px) {
     final glow = glowColorForLevel(level);
     final tier = WeaponTier.forLevel(level);
     final map = WeaponSprites.mapFor(weapon, tier);
-    final colors = WeaponSprites.colorsFor(weapon, tier);
+    // 무기 외형 치장이 있으면 손잡이·장식·보석 색만 바꿔 끼운다.
+    final colors = look.skinColors(
+      weapon,
+      WeaponSprites.colorsFor(weapon, tier),
+    );
     final width = map.first.length * px;
     final height = map.length * px;
     final left = cx - width / 2;
@@ -152,5 +163,6 @@ class AnvilPainter extends CustomPainter {
       old.level != level ||
       old.hasWeapon != hasWeapon ||
       old.weapon != weapon ||
-      old.flash != flash;
+      old.flash != flash ||
+      old.look != look;
 }

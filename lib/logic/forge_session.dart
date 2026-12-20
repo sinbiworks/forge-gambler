@@ -208,8 +208,15 @@ class ForgeSession {
   /// 판 정보([RunState.reputation])가 이 값을 읽고 쓴다(떠돌이 상인, 왕실 주문).
   int reputation = startReputation;
 
-  /// 판을 시작할 때 평판 하트 수(하트는 이보다 많아지지 않는다).
+  /// 판을 시작할 때 평판 하트 수 기본값(영구 강화가 없을 때).
   static const int startReputation = 3;
+
+  /// 이 판의 평판 하트 최대치. 하트는 이보다 많아지지 않는다.
+  /// 명성 상점의 "믿음직한 간판"을 사면 4(16단계). 판 정보([RunState])가 정해 준다.
+  int maxReputation = startReputation;
+
+  /// 모든 시도 성공 확률 보정 %p(명성 상점 "손에 익은 망치", 16단계, 최대 3).
+  int successBonus = 0;
 
   /// 벌칙 없이 거절할 수 있는 기본 횟수(하루). 기획안: "하루 1번은 거절해도 벌칙이 없다".
   static const int baseFreeRejects = 1;
@@ -351,10 +358,10 @@ class ForgeSession {
   /// 오늘 남은 공짜 거절 횟수. 0이면 다음 거절부터 평판 -1.
   int get freeRejectsLeft => max(0, freeRejectsPerDay - rejectsToday);
 
-  /// 평판을 [delta]만큼 바꾼다. 0~[startReputation] 사이로 자른다. 바뀐 만큼을 돌려준다.
+  /// 평판을 [delta]만큼 바꾼다. 0~[maxReputation] 사이로 자른다. 바뀐 만큼을 돌려준다.
   int changeReputation(int delta) {
     final before = reputation;
-    reputation = (reputation + delta).clamp(0, startReputation);
+    reputation = (reputation + delta).clamp(0, maxReputation);
     return reputation - before;
   }
 
@@ -448,7 +455,7 @@ class ForgeSession {
   /// 부적 보정(식은 물통, 주사위, 붉은 달)과 [timingBonus]를 넣은 다음 시도 확률.
   EnhanceOdds _previewWith(int timingBonus) => engine.previewOdds(
     _level,
-    bonus: timingBonus + charms.successBonus(_level),
+    bonus: timingBonus + charms.successBonus(_level) + successBonus,
     destroyBonus: charms.destroyBonus(_level),
     adjust: _adjustOdds,
   );
@@ -710,7 +717,7 @@ class ForgeSession {
     );
     final raw = engine.attempt(
       _level,
-      bonus: bonus + charms.successBonus(_level),
+      bonus: bonus + charms.successBonus(_level) + successBonus,
       destroyBonus: charms.destroyBonus(_level),
       adjust: _adjustOdds,
     );
@@ -907,6 +914,8 @@ class ForgeSession {
     'perfectStreak': timing.perfectStreak,
     'charms': charms.toSave(),
     'adReviveUsed': adReviveUsed,
+    'maxReputation': maxReputation,
+    'successBonus': successBonus,
   };
 
   /// [toSave]로 저장한 값을 이 객체에 되살린다. 새로 만든 영업 상태에 한 번 부른다.
@@ -926,6 +935,8 @@ class ForgeSession {
     _bestLevel = i('bestLevel');
     reputation = (json['reputation'] as num?)?.toInt() ?? startReputation;
     adReviveUsed = json['adReviveUsed'] as bool? ?? false;
+    maxReputation = (json['maxReputation'] as num?)?.toInt() ?? startReputation;
+    successBonus = (json['successBonus'] as num?)?.toInt() ?? 0;
     _offer = order('offer');
     _order = order('order');
     _orderSpent = i('orderSpent');

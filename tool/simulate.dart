@@ -137,6 +137,9 @@ void _printRunModel(EnhanceTable table, _Options options) {
   var bankrupt = 0; // 평판 0으로 폐업
   var royalFailed = 0;
   var totalGold = 0;
+  // 명성(16단계 FameRules와 같은 셈): 번 골드 10% + 최고 납품 ×3 + 남은 하트 ×5.
+  var fameCleared = 0, fameClosed = 0, fameOther = 0;
+  var nOther = 0;
   var totalAttempts = 0;
   var totalDestroys = 0;
   final dayReached = List<int>.filled(6, 0);
@@ -149,6 +152,8 @@ void _printRunModel(EnhanceTable table, _Options options) {
     var gold = 0;
     var attempts = 0;
     var closed = false;
+    var best = 0; // 가장 높게 납품한 단계
+    var clearedThis = false;
 
     for (var day = 1; day <= 5 && !closed; day++) {
       dayReached[day]++;
@@ -190,7 +195,12 @@ void _printRunModel(EnhanceTable table, _Options options) {
         final isRoyal = identical(customer, _royal);
         if (result.reached) {
           gold += customer.reward;
-          if (isRoyal) cleared++;
+          best = max(best, target);
+          if (isRoyal) {
+            cleared++;
+            clearedThis = true;
+            reputation = min(3, reputation + 1);
+          }
         } else {
           totalDestroys++;
           gold -= customer.penalty;
@@ -208,6 +218,18 @@ void _printRunModel(EnhanceTable table, _Options options) {
 
     totalGold += gold;
     totalAttempts += attempts;
+    final fame =
+        (max(0, gold) * 0.1).floor() +
+        best * 3 +
+        max(0, reputation) * 5; // FameRules.clearBonus는 0
+    if (clearedThis) {
+      fameCleared += fame;
+    } else if (closed) {
+      fameClosed += fame;
+    } else {
+      fameOther += fame;
+      nOther++;
+    }
   }
 
   final n = options.runs;
@@ -224,6 +246,13 @@ void _printRunModel(EnhanceTable table, _Options options) {
     );
   }
   print('중간 폐업        ${_pct(bankrupt / n)}');
+  String avg(int sum, int count) =>
+      count == 0 ? '-' : (sum / count).toStringAsFixed(0);
+  print(
+    '판당 명성         클리어 ${avg(fameCleared, cleared)} · '
+    '중간 폐업 ${avg(fameClosed, bankrupt)} · 왕실 실패 ${avg(fameOther, nOther)}'
+    '   (기획 기준: 클리어 60~120, 폐업 15~40)',
+  );
   print('5일차까지 간 판  ${_pct(dayReached[5] / n)}');
   print('판당 평균 파괴   ${(totalDestroys / n).toStringAsFixed(2)}번');
   print('판당 평균 망치질 ${(totalAttempts / n).toStringAsFixed(1)}번');

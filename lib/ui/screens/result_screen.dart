@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ads/ad_service.dart';
 import '../../logic/run_state.dart';
+import '../../meta/profile.dart';
 import '../../nav/routes.dart';
 import '../../save/auto_save.dart';
 import '../palette.dart';
@@ -39,12 +40,23 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen> {
   ResultArgs get args => widget.args;
 
+  /// 이 판에서 얻은 명성(16단계). 판 정보 없이 열린 결과 화면이면 null.
+  FameAward? _award;
+
+  /// 명성 2배 광고를 이미 봤는지(결과 화면에서 1번).
+  bool _doubled = false;
+  bool _adBusy = false;
+
   @override
   void initState() {
     super.initState();
     // 판 정보 없이 열린 결과 화면(테스트 등)은 진행 중인 판과 상관이 없다.
-    if (args.run != null) {
+    final run = args.run;
+    if (run != null) {
       AutoSave.instance.clear();
+      // 명성(16단계): 판이 끝나면 점수와 번 골드의 10%가 명성으로 바뀐다.
+      // 결과 화면이 열릴 때 한 번만 센다(판 저장을 지웠으니 다시 열 수 없다).
+      _award = AutoSave.instance.profile.finishRun(run, success: args.success);
       // 전면 광고(15단계): 판 결과 화면에서 3판마다 1번, 설치 후 24시간은 띄우지 않는다.
       // 결과 화면이 먼저 그려진 뒤에 띄운다(판 중간에는 절대 띄우지 않는다).
       if (AutoSave.instance.countFinishedRun()) {
@@ -93,7 +105,11 @@ class _ResultScreenState extends State<ResultScreen> {
               color: Palette.text,
             ),
           ),
-        const SizedBox(height: 40),
+        if (_award case final award?) ...[
+          const SizedBox(height: 16),
+          _fameBox(award),
+        ],
+        const SizedBox(height: 32),
         MenuButton(
           label: '홈으로',
           primary: true,
@@ -101,6 +117,77 @@ class _ResultScreenState extends State<ResultScreen> {
         ),
       ],
     );
+  }
+
+  /// 얻은 명성과 내역, 명성 2배 광고 버튼.
+  Widget _fameBox(FameAward award) {
+    final total = award.total * (_doubled ? 2 : 1);
+    final parts = [
+      '번 골드 10% +${award.fromGold}',
+      if (award.fromLevel > 0) '최고 납품 +${award.fromLevel}',
+      if (award.fromHearts > 0) '남은 하트 +${award.fromHearts}',
+      if (award.clearBonus > 0) '클리어 +${award.clearBonus}',
+      if (_doubled) '광고 2배 +${award.total}',
+    ];
+    return Column(
+      children: [
+        Text(
+          '명성 +$total',
+          key: const ValueKey('result-fame'),
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: Palette.glowGold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          parts.join(' · '),
+          key: const ValueKey('result-fame-parts'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13, color: Palette.textDim),
+        ),
+        Text(
+          '가진 명성 ${AutoSave.instance.profile.fame}',
+          key: const ValueKey('result-fame-total'),
+          style: const TextStyle(fontSize: 13, color: Palette.textDim),
+        ),
+        if (!_doubled && award.total > 0) ...[
+          const SizedBox(height: 12),
+          MenuButton(
+            key: const ValueKey('double-fame'),
+            label: '명성 2배',
+            subLabel: AdService.instance.showsRealAds ? '광고 보기 · 1번' : '1번',
+            enabled: !_adBusy,
+            onPressed: () => _onDoubleFame(award),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 보상형 · 명성 2배(기획안: 판 결과 화면에서 1번).
+  Future<void> _onDoubleFame(FameAward award) async {
+    setState(() => _adBusy = true);
+    final earned = await AdService.instance.showRewarded(
+      AdPlacement.doubleFame,
+    );
+    if (!mounted) return;
+    setState(() {
+      _adBusy = false;
+      if (earned && !_doubled) {
+        _doubled = true;
+        AutoSave.instance.profile.addFame(award.total);
+      }
+    });
+    if (!earned) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('광고를 끝까지 보지 않았거나 불러오지 못했어요'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   /// 판 기록 몇 줄: 모드와 일수, 납품 수, 가장 높게 납품한 단계, 남은 골드.
@@ -114,8 +201,8 @@ class _ResultScreenState extends State<ResultScreen> {
     }
     lines.add('남은 골드 ${run.gold}');
     lines.add(
-      '남은 평판 ${'♥' * run.reputation.clamp(0, RunState.startReputation)}'
-      '${'♡' * (RunState.startReputation - run.reputation).clamp(0, RunState.startReputation)}',
+      '남은 평판 ${'♥' * run.reputation.clamp(0, run.maxReputation)}'
+      '${'♡' * (run.maxReputation - run.reputation).clamp(0, run.maxReputation)}',
     );
     return lines.join('\n');
   }

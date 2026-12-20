@@ -180,8 +180,8 @@ class _DayRecords extends StatelessWidget {
           _line(
             '평판',
             '${_repChange(records)}  '
-                '${'♥' * session.reputation.clamp(0, ForgeSession.startReputation)}'
-                '${'♡' * (ForgeSession.startReputation - session.reputation).clamp(0, ForgeSession.startReputation)}',
+                '${'♥' * session.reputation.clamp(0, session.maxReputation)}'
+                '${'♡' * (session.maxReputation - session.reputation).clamp(0, session.maxReputation)}',
             Palette.heart,
             key: const ValueKey('day-reputation'),
           ),
