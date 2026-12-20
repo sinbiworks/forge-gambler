@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ads/ad_service.dart';
 import '../audio/sound_board.dart';
 import '../data/table_loader.dart';
 import '../logic/charm.dart';
@@ -220,6 +221,10 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   // 파괴 직후에는 1.2초 동안 버튼을 잠가서, 연타하다가 부서진 걸
   // 못 보고 바로 다음 무기로 넘어가는 일을 막는다(기획안: 파괴는 1.2초 연출).
   bool _locked = false;
+
+  /// 광고를 보여 주는 중(버튼을 두 번 누르지 못하게).
+  bool _adBusy = false;
+  String? _adMessage;
   Timer? _unlockTimer;
 
   // 망치를 누른 순간의 화면 흔들림(위아래). 판정이 좋을수록 세게 흔든다.
@@ -797,43 +802,60 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     final record = _s.lastRecord;
     final summary = record == null ? null : _recordSummary(record);
 
+    // 광고 되돌리기(15단계): 방금 파괴됐고 이번 판에 아직 안 썼으면, 아래 버튼 옆에
+    // [광고 보고 되돌리기]를 붙인다. 시간의 모래가 있으면 그쪽(공짜)을 먼저 쓰게 둔다.
+    final showRevive = _s.canAdRevive && !_s.canUndo;
+    Widget withRevive(Widget main) => showRevive
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [main, const SizedBox(width: 12), _adReviveButton(half)],
+          )
+        : main;
+    final mainWidth = showRevive ? half : width;
+
     // 평판 하트를 다 잃었으면 폐업: 결과 화면으로 간다(골드 바닥보다 먼저 본다).
     if (_s.isClosed) {
-      return PixelButton(
-        key: const ValueKey('closed-result'),
-        label: '결과 보기',
-        subLabel: '평판을 모두 잃었어요',
-        width: width,
-        height: 72,
-        fontSize: 22,
-        enabled: !_locked,
-        onPressed: widget.onClosed,
+      return withRevive(
+        PixelButton(
+          key: const ValueKey('closed-result'),
+          label: '결과 보기',
+          subLabel: '평판을 모두 잃었어요',
+          width: mainWidth,
+          height: 72,
+          fontSize: 22,
+          enabled: !_locked,
+          onPressed: widget.onClosed,
+        ),
       );
     }
 
     if (_s.isBroke) {
-      return PixelButton(
-        key: const ValueKey('broke-result'),
-        label: '결과 보기',
-        subLabel: '골드가 바닥났어요',
-        width: width,
-        height: 72,
-        fontSize: 22,
-        enabled: !_locked,
-        onPressed: widget.onBroke,
+      return withRevive(
+        PixelButton(
+          key: const ValueKey('broke-result'),
+          label: '결과 보기',
+          subLabel: '골드가 바닥났어요',
+          width: mainWidth,
+          height: 72,
+          fontSize: 22,
+          enabled: !_locked,
+          onPressed: widget.onBroke,
+        ),
       );
     }
 
     if (_s.isDayDone) {
-      return PixelButton(
-        key: const ValueKey('close-day-main'),
-        label: '마감하기',
-        subLabel: '오늘 손님을 다 받았어요',
-        width: width,
-        height: 72,
-        fontSize: 22,
-        enabled: !_locked,
-        onPressed: widget.onCloseDay,
+      return withRevive(
+        PixelButton(
+          key: const ValueKey('close-day-main'),
+          label: '마감하기',
+          subLabel: '오늘 손님을 다 받았어요',
+          width: mainWidth,
+          height: 72,
+          fontSize: 22,
+          enabled: !_locked,
+          onPressed: widget.onCloseDay,
+        ),
       );
     }
 
@@ -841,16 +863,50 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       key: const ValueKey('next-customer'),
       label: '다음 손님',
       subLabel: summary,
-      width: width,
+      width: mainWidth,
       enabled: !_locked,
       onPressed: _onNextCustomer,
     );
     // 파괴로 주문이 끝난 직후에도 시간의 모래로 되돌릴 수 있다.
-    if (!_s.canUndo) return next;
+    if (!_s.canUndo) return withRevive(next);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [next, const SizedBox(width: 12), _undoButton(64)],
     );
+  }
+
+  /// 광고 되돌리기 버튼(판당 1번). 광고를 끝까지 보면 파괴 전 단계로 돌아간다.
+  Widget _adReviveButton(double width) => PixelButton(
+    key: const ValueKey('ad-revive'),
+    label: '되돌리기',
+    subLabel: AdService.instance.showsRealAds ? '광고 보기 · 판당 1번' : '판당 1번',
+    width: width,
+    height: 72,
+    fontSize: 20,
+    enabled: !_locked && !_adBusy,
+    color: Palette.glowBlue,
+    onPressed: _onAdRevive,
+  );
+
+  Future<void> _onAdRevive() async {
+    setState(() => _adBusy = true);
+    final earned = await AdService.instance.showRewarded(AdPlacement.revive);
+    if (!mounted) return;
+    setState(() {
+      _adBusy = false;
+      if (earned && _s.reviveFromAd()) {
+        _syncGauge();
+      } else if (!earned) {
+        _adMessage = '광고를 끝까지 보지 않았거나 불러오지 못했어요';
+      }
+    });
+    final msg = _adMessage;
+    if (msg != null) {
+      _adMessage = null;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+      );
+    }
   }
 
   /// 시간의 모래: 방금 망치질을 되돌리는 작은 버튼(판당 1번).

@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../ads/ad_service.dart';
 import '../logic/charm.dart';
 import '../logic/enhance_table.dart';
 import '../logic/run_state.dart';
@@ -60,6 +61,10 @@ class AutoSave {
   /// 저장 파일 이름.
   static const String runKey = 'run_save';
   static const String settingsKey = 'settings';
+  static const String adsKey = 'ads';
+
+  /// 전면 광고 규칙(15단계): 설치 시각과 끝낸 판 수. 앱을 켤 때 읽고, 판이 끝날 때마다 쓴다.
+  InterstitialPolicy adPolicy = InterstitialPolicy(installedAt: DateTime.now());
 
   SaveStore _store;
 
@@ -88,6 +93,17 @@ class AutoSave {
     } catch (_) {
       savedRun.value = null;
     }
+    try {
+      final ads = await _store.read(adsKey);
+      adPolicy = InterstitialPolicy.fromSave(
+        ads == null ? null : (jsonDecode(ads) as Map).cast<String, Object?>(),
+        DateTime.now(),
+      );
+      // 처음 켠 때(설치 시각 대신)를 남겨 둔다.
+      if (ads == null) {
+        await _store.write(adsKey, jsonEncode(adPolicy.toSave()));
+      }
+    } catch (_) {}
     // 설정을 바꿀 때마다 저장한다.
     AppSettings.instance.removeListener(_saveSettings);
     AppSettings.instance.addListener(_saveSettings);
@@ -138,6 +154,15 @@ class AutoSave {
       // 그 사이 판이 끝나 지워졌으면(clear) 되살리지 않는다.
       if (gen == _cleared) savedRun.value = info;
     });
+  }
+
+  /// 판이 하나 끝났다고 센다(결과 화면). 이번에 전면 광고를 띄울 차례면 true.
+  bool countFinishedRun([DateTime? now]) {
+    final show = adPolicy.onRunFinished(now ?? DateTime.now());
+    unawaited(
+      _store.write(adsKey, jsonEncode(adPolicy.toSave())).catchError((_) {}),
+    );
+    return show;
   }
 
   /// 지금까지 부탁한 저장을 다 쓸 때까지 기다린다.
@@ -205,5 +230,6 @@ class AutoSave {
     _pending = null;
     _store = store ?? MemorySaveStore();
     savedRun.value = null;
+    adPolicy = InterstitialPolicy(installedAt: DateTime.now());
   }
 }

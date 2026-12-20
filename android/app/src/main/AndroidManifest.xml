@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 광고(15단계): 광고를 받아 오려면 인터넷이 필요하다. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="대장간 도박사"
         android:name="${applicationName}"
@@ -26,6 +28,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- AdMob 앱 ID(15단계). 지금은 구글이 공개한 테스트 ID다.
+             출시 전에 진짜 앱 ID로 바꾸고 lib/ads/ad_service.dart의 AdIds도 함께 바꾼다.
+             이 값이 없으면 광고 플러그인이 든 앱이 켜지자마자 멈춘다. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

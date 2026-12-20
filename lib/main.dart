@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ads/ad_service.dart';
+import 'ads/admob_ad_service.dart';
 import 'app.dart';
 import 'audio/sound_board.dart';
 import 'save/auto_save.dart';
@@ -20,6 +22,11 @@ Future<void> main() async {
 
   // 자동 저장(14단계): 설정을 읽고, 이어 할 판이 있는지 본다. 파일 하나라 금방 끝난다.
   await AutoSave.instance.init();
+
+  // 광고(15단계): 안드로이드 폰에서만 AdMob을 쓴다. 웹·PC·테스트는 광고 없이 바로 보상.
+  // 광고 준비는 기다리지 않는다(광고가 늦게 준비돼도 게임은 바로 시작한다).
+  if (canShowRealAds) AdService.instance = AdMobAdService();
+  unawaited(AdService.instance.init());
 
   runApp(const ForgeGamblerApp());
 }

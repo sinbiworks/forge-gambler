@@ -186,6 +186,19 @@ class ForgeSession {
   /// 시간의 모래(되돌리기)용: 바로 전 망치질 직전의 상태. 다른 행동을 하면 지운다.
   _Snapshot? _undo;
 
+  /// 광고 되돌리기(15단계)용: 무기를 파괴한 망치질 직전의 상태와 그 시도 비용.
+  /// 파괴 직후에만 있고, 다른 행동을 하면 지운다.
+  _Snapshot? _revive;
+  int _reviveCost = 0;
+
+  /// 이번 판에 광고 되돌리기를 썼는지(판당 1번, 저장된다).
+  bool adReviveUsed = false;
+
+  void _clearUndo() {
+    _undo = null;
+    _revive = null;
+  }
+
   /// 하루 정산 때 받은 이자(비밀 금고). 날 → 골드.
   final Map<int, int> _interest = {};
 
@@ -515,7 +528,7 @@ class ForgeSession {
     if (_offer != null || _order != null || _day == 0) return;
     final seen = recordsOfDay(_day).length;
     if (seen >= totalCustomersToday || isBroke || isClosed) return;
-    _undo = null;
+    _clearUndo();
     // 보통 손님을 다 받은 뒤 마지막 자리는 왕실 주문(5일째).
     final next = todayPlan.royalOrder && seen >= customersToday
         ? customers.royal(_day)
@@ -536,7 +549,7 @@ class ForgeSession {
     _level = offer.startLevel;
     _hasWeapon = true;
     _orderSpent = 0;
-    _undo = null;
+    _clearUndo();
     _applyTimingCharms(); // 왕실 주문 "판정 창 절반"
     charms.startOrder();
     // 도박사의 주사위: 첫 시도 전에 눈을 굴려 보여 준다.
@@ -550,7 +563,7 @@ class ForgeSession {
   void rejectOffer() {
     final offer = _offer;
     if (offer == null || offer.isRoyal) return;
-    _undo = null;
+    _clearUndo();
     // 공짜 거절이 남았는지 먼저 본다(이번 거절을 기록하기 전에).
     final penalty = freeRejectsLeft > 0 ? 0 : changeReputation(-1);
     _records.add(
@@ -571,7 +584,7 @@ class ForgeSession {
   /// 목표에 아직 못 닿았으면 아무것도 하지 않는다.
   void deliver() {
     if (!isAtDecision) return;
-    _undo = null;
+    _clearUndo();
     _finishOrder(OrderOutcome.delivered);
   }
 
@@ -579,7 +592,7 @@ class ForgeSession {
   /// 골드가 모자라 더 두드릴 수 없을 때 주문을 끝내는 길이기도 하다.
   void giveUp() {
     if (_order == null) return;
-    _undo = null;
+    _clearUndo();
     _hasWeapon = false;
     _finishOrder(OrderOutcome.gaveUp);
   }
@@ -684,6 +697,9 @@ class ForgeSession {
 
     // 시간의 모래가 있으면 되돌릴 수 있게 지금 상태를 적어 둔다.
     _undo = charms.undoLeft > 0 ? _snapshot() : null;
+    // 광고 되돌리기: 이번 망치질로 파괴되면 이 상태로 돌아갈 수 있게 적어 둔다.
+    final beforeHammer = adReviveUsed ? null : (_undo ?? _snapshot());
+    _revive = null;
 
     final cost = nextCost; // 부적(숯 한 줌)으로 깎인 비용
     final guarantee = charms.guaranteeReason(
@@ -773,6 +789,8 @@ class ForgeSession {
     if (result.isDestroyed) {
       _hasWeapon = false;
       _finishOrder(OrderOutcome.destroyed, insurancePayout: insurance);
+      _revive = beforeHammer;
+      _reviveCost = cost;
     } else {
       _level = result.toLevel;
       if (_level > _bestLevel) _bestLevel = _level;
@@ -810,9 +828,41 @@ class ForgeSession {
     engine.restoreHeat(snap.heat);
     charms.restore(snap.charms);
     charms.useUndo();
-    _undo = null;
+    _clearUndo();
     _applyTimingCharms(); // 되살아난 주문이 왕실 주문이면 판정 창도 다시 좁힌다.
     _lastCharmNote = '시간의 모래: 방금 시도를 되돌렸어요';
+    return true;
+  }
+
+  // ───────────────────────── 광고 되돌리기(15단계) ─────────────────────────
+  //
+  // 기획안: "보상형 · 되돌리기: 파괴 직후 광고를 보면 파괴 전 단계로 돌아간다. 판당 1번."
+  // 시간의 모래와 달리 그 망치질 비용은 돌려받지 않는다(무기와 주문, 평판만 되살린다).
+
+  /// 지금 광고를 보고 파괴를 되돌릴 수 있는지(방금 파괴됐고, 이번 판에 아직 안 씀).
+  bool get canAdRevive => _revive != null && !adReviveUsed;
+
+  /// 광고를 끝까지 본 뒤 부른다. 파괴 직전 상태로 돌아간다. 되돌렸으면 true.
+  bool reviveFromAd() {
+    final snap = _revive;
+    if (snap == null || adReviveUsed) return false;
+    _gold = max(0, snap.gold - _reviveCost); // 그 망치질 비용은 낸 채로 둔다.
+    _level = snap.level;
+    _hasWeapon = snap.hasWeapon;
+    _order = snap.order;
+    _orderSpent = snap.orderSpent + _reviveCost;
+    _hammerCount = snap.hammerCount + 1;
+    _bestLevel = snap.bestLevel;
+    reputation = snap.reputation; // 파괴로 잃은 평판도 되돌린다.
+    _records.removeRange(snap.recordCount, _records.length);
+    _lastResult = null;
+    _lastTiming = null;
+    engine.restoreHeat(snap.heat);
+    charms.restore(snap.charms);
+    adReviveUsed = true;
+    _clearUndo();
+    _applyTimingCharms();
+    _lastCharmNote = '광고 보상: 파괴 전 +$_level로 되돌렸어요';
     return true;
   }
 
@@ -856,6 +906,7 @@ class ForgeSession {
     'heat': engine.failStreak,
     'perfectStreak': timing.perfectStreak,
     'charms': charms.toSave(),
+    'adReviveUsed': adReviveUsed,
   };
 
   /// [toSave]로 저장한 값을 이 객체에 되살린다. 새로 만든 영업 상태에 한 번 부른다.
@@ -874,6 +925,7 @@ class ForgeSession {
     _hammerCount = i('hammerCount');
     _bestLevel = i('bestLevel');
     reputation = (json['reputation'] as num?)?.toInt() ?? startReputation;
+    adReviveUsed = json['adReviveUsed'] as bool? ?? false;
     _offer = order('offer');
     _order = order('order');
     _orderSpent = i('orderSpent');
@@ -895,7 +947,7 @@ class ForgeSession {
       ((json['charms'] as Map?) ?? const {}).cast<String, Object?>(),
       catalog,
     );
-    _undo = null;
+    _clearUndo();
     _lastResult = null;
     _lastTiming = null;
     _lastCharmNote = null;
@@ -914,7 +966,7 @@ class ForgeSession {
     final interest = charms.interestFor(_gold);
     _gold += interest;
     _interest[_day] = interest;
-    _undo = null;
+    _clearUndo();
     return interest;
   }
 
@@ -954,7 +1006,7 @@ class ForgeSession {
   }
 
   void _afterCharmsChanged() {
-    _undo = null;
+    _clearUndo();
     _applyTimingCharms();
     if (_order != null && canHammer) charms.rollDiceIfNeeded();
   }

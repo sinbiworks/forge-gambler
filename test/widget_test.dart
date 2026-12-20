@@ -183,6 +183,32 @@ void main() {
     expect(find.text('받기'), findsOneWidget);
   });
 
+  testWidgets('파괴 직후 [되돌리기](광고)를 누르면 파괴 전 +5로 돌아간다(판당 1번, 15단계)', (
+    tester,
+  ) async {
+    // +0~+4 성공 다섯 번, +5에서 99는 파괴, 되살린 뒤 또 99로 파괴
+    await pumpForge(tester, sessionWith([0, 0, 0, 0, 0, 99, 99]));
+    for (var i = 0; i < 6; i++) {
+      await hammerAndWait(tester);
+    }
+    expect(textOf(tester, 'level'), '파괴');
+    expect(find.byKey(const ValueKey('ad-revive')), findsOneWidget);
+    expect(find.text('다음 손님'), findsOneWidget); // 다음 손님도 고를 수 있다
+
+    await tester.pump(const Duration(milliseconds: 1300)); // 파괴 연출이 끝난 뒤
+    await tester.tap(find.byKey(const ValueKey('ad-revive')));
+    await tester.pump();
+    await tester.pump();
+    // 테스트 기기에는 광고가 없어 바로 보상을 받는다. 비용 22만 낸 채로 +5, 위약금은 돌려받음.
+    expect(textOf(tester, 'level'), '+5');
+    expect(textOf(tester, 'gold'), '78');
+    expect(find.text('망치'), findsOneWidget);
+
+    await hammerAndWait(tester); // 다시 파괴
+    expect(textOf(tester, 'level'), '파괴');
+    expect(find.byKey(const ValueKey('ad-revive')), findsNothing); // 판당 1번
+  });
+
   testWidgets('게이지 끝에서 누르면 빗나감이 뜨고 0.3초 뒤에 결과가 나온다', (tester) async {
     await pumpForge(tester, sessionWith([0]));
     expect(textOf(tester, 'timing'), '가운데에서 누르면 퍼펙트 +8%p');

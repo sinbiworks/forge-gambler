@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../ads/ad_service.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
 import '../../save/auto_save.dart';
@@ -42,7 +43,16 @@ class _ResultScreenState extends State<ResultScreen> {
   void initState() {
     super.initState();
     // 판 정보 없이 열린 결과 화면(테스트 등)은 진행 중인 판과 상관이 없다.
-    if (args.run != null) AutoSave.instance.clear();
+    if (args.run != null) {
+      AutoSave.instance.clear();
+      // 전면 광고(15단계): 판 결과 화면에서 3판마다 1번, 설치 후 24시간은 띄우지 않는다.
+      // 결과 화면이 먼저 그려진 뒤에 띄운다(판 중간에는 절대 띄우지 않는다).
+      if (AutoSave.instance.countFinishedRun()) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => AdService.instance.showInterstitial(),
+        );
+      }
+    }
   }
 
   @override
