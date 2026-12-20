@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/table_loader.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
@@ -23,10 +25,23 @@ class HomeScreen extends StatelessWidget {
           style: TextStyle(fontSize: 16, color: Palette.textDim),
         ),
         const SizedBox(height: 24),
+        // 자동 저장한 판이 있으면 맨 위에 [이어하기]가 생긴다(14단계).
+        ValueListenableBuilder<SavedRunInfo?>(
+          valueListenable: AutoSave.instance.savedRun,
+          builder: (context, saved, _) => saved == null
+              ? const SizedBox.shrink()
+              : MenuButton(
+                  key: const ValueKey('menu-continue'),
+                  label: '이어하기',
+                  subLabel: '${saved.modeLabel} · ${saved.dayLabel}',
+                  primary: true,
+                  onPressed: () => continueSavedRun(context),
+                ),
+        ),
         MenuButton(
           key: const ValueKey('menu-start'),
           label: '영업 시작',
-          primary: true,
+          primary: AutoSave.instance.savedRun.value == null,
           onPressed: () => Navigator.pushNamed(context, Routes.modeSelect),
         ),
         MenuButton(
@@ -52,6 +67,34 @@ class HomeScreen extends StatelessWidget {
               Navigator.popUntil(context, (route) => route.isFirst),
         ),
       ],
+    );
+  }
+}
+
+/// 저장된 판을 읽어 그 자리로 간다: 하루 정산을 마친 날이면 하루 정산 화면,
+/// 아니면 영업 화면(망치질 결과가 반영된 자리). 읽지 못하면 한 줄 알리고 홈에 남는다.
+Future<void> continueSavedRun(BuildContext context) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.of(context);
+  try {
+    final table = await loadEnhanceTable();
+    final catalog = await loadCharmCatalog();
+    final run = await AutoSave.instance.loadRun(table: table, catalog: catalog);
+    if (run == null) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('저장된 판을 읽지 못했어요. 새로 시작해 주세요')),
+      );
+      return;
+    }
+    final session = run.session!;
+    final atSummary = session.day == run.day && session.isDaySettled;
+    navigator.pushNamed(
+      atSummary ? Routes.daySummary : Routes.forge,
+      arguments: run,
+    );
+  } catch (_) {
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('저장된 판을 읽지 못했어요. 새로 시작해 주세요')),
     );
   }
 }

@@ -12,6 +12,8 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  # 자동 저장(14단계): 앱 전용 저장 폴더 위치를 알려 준다(Flutter 팀 공식 패키지).
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

@@ -4,6 +4,7 @@ import '../../logic/charm.dart';
 import '../../logic/charm_shop.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../charm_badge.dart';
 import '../palette.dart';
 import 'game_page.dart';
@@ -27,6 +28,13 @@ class ShopScreen extends StatefulWidget {
 
 class _ShopScreenState extends State<ShopScreen> {
   RunState get run => widget.run;
+
+  /// 부적을 사고팔 때마다 판을 저장한다(자동 저장, 14단계).
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    AutoSave.instance.save(run);
+  }
 
   /// 지금 보고 있는 등급 탭.
   CharmRarity _tab = CharmRarity.common;
@@ -200,6 +208,7 @@ class _ShopScreenState extends State<ShopScreen> {
           primary: true,
           onPressed: () {
             run.nextDay();
+            AutoSave.instance.save(run); // 다시 켜면 다음 날 영업부터.
             Navigator.pushReplacementNamed(
               context,
               Routes.forge,

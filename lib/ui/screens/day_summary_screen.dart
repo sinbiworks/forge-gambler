@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../logic/forge_session.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../palette.dart';
 import 'game_page.dart';
 import 'result_screen.dart';
@@ -22,6 +23,7 @@ class DaySummaryScreen extends StatelessWidget {
 
   void _nextDay(BuildContext context) {
     run.nextDay();
+    AutoSave.instance.save(run); // 다시 켜면 다음 날 영업부터.
     Navigator.pushReplacementNamed(context, Routes.forge, arguments: run);
   }
 

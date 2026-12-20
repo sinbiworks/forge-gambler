@@ -112,6 +112,16 @@ class CharmShop {
   /// 부적 id → 산 값. 상점을 거치지 않고 받은 부적(테스트 등)은 없다.
   final Map<String, int> _paid = {};
 
+  /// 저장용: 부적 id → 산 값(자동 저장, 14단계).
+  Map<String, int> get paidPrices => Map.unmodifiable(_paid);
+
+  /// 저장해 둔 산 값을 되살린다.
+  void restorePaid(Map<String, int> paid) {
+    _paid
+      ..clear()
+      ..addAll(paid);
+  }
+
   /// 해금한 부적.
   List<Charm> get unlocked {
     final ids = unlockedIds;

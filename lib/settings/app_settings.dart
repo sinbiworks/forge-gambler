@@ -1,7 +1,7 @@
 // 앱 설정: 효과음과 진동을 켜고 끄기.
 //
-// 지금은 앱을 끄면 처음 값(둘 다 켜짐)으로 돌아간다. 자동 저장(14단계)에서 기기에
-// 저장하도록 붙인다. 설정 화면이 값을 바꾸면 듣고 있는 화면이 다시 그려진다.
+// 값을 바꾸면 자동 저장(lib/save/auto_save.dart, 14단계)이 기기에 저장하고,
+// 앱을 켤 때 읽어 온다. 설정 화면이 값을 바꾸면 듣고 있는 화면이 다시 그려진다.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +28,19 @@ class AppSettings extends ChangeNotifier {
   set vibrationOn(bool value) {
     if (value == _vibrationOn) return;
     _vibrationOn = value;
+    notifyListeners();
+  }
+
+  /// 저장용 값(자동 저장).
+  Map<String, Object?> toSave() => {
+    'soundOn': _soundOn,
+    'vibrationOn': _vibrationOn,
+  };
+
+  /// 저장해 둔 값을 읽어 온다. 모르는 값은 처음 값(켜짐)으로 둔다.
+  void loadSave(Map<String, Object?> json) {
+    _soundOn = json['soundOn'] as bool? ?? true;
+    _vibrationOn = json['vibrationOn'] as bool? ?? true;
     notifyListeners();
   }
 

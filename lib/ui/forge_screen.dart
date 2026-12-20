@@ -14,6 +14,7 @@ import '../logic/hammer_timing.dart';
 import '../logic/run_state.dart';
 import '../logic/weapon.dart';
 import '../nav/routes.dart';
+import '../save/auto_save.dart';
 import '../settings/app_settings.dart';
 import 'anvil_painter.dart';
 import 'charm_badge.dart';
@@ -76,6 +77,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
       existing.startDay(_run.day);
       _session = existing;
       _run.session = existing;
+      AutoSave.instance.save(_run); // 새 날의 첫 손님이 온 자리부터 저장한다.
     } else {
       _load();
     }
@@ -94,6 +96,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
       )..startDay(_run.day);
       _run.session = session;
       setState(() => _session = session);
+      AutoSave.instance.save(_run); // 새 판: 첫 손님이 온 자리부터 저장한다.
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);
@@ -140,6 +143,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
   void _closeDay() {
     // 비밀 금고 이자 같은 하루 정산을 한 번 한다(같은 날 두 번 불러도 한 번만).
     _run.session?.settleDay();
+    AutoSave.instance.save(_run); // 다시 켜면 하루 정산 화면으로 온다.
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
 
@@ -197,6 +201,15 @@ class _ForgeBody extends StatefulWidget {
 }
 
 class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
+  /// 화면이 바뀔 때마다(망치질 결과, 주문 받기·거절·납품·포기, 다음 손님…) 판을 저장한다.
+  /// 망치질은 결과가 정해진 뒤에 다시 그리므로, 저장에는 늘 결과가 들어 있다.
+  /// (같은 프레임에 여러 번 불러도 파일 쓰기는 마지막 하나로 모인다.)
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    AutoSave.instance.save(widget.run);
+  }
+
   // 망치질 순간의 흔들림과 번쩍임을 0.25초 동안 그리는 타이머.
   // 기획안: 탭부터 결과까지 0.6초 안에 끝낸다.
   late final AnimationController _hit = AnimationController(

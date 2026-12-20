@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../logic/charm.dart';
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../charm_badge.dart';
 import '../palette.dart';
 import 'game_page.dart';
@@ -29,6 +30,13 @@ class MerchantScreen extends StatefulWidget {
 
 class _MerchantScreenState extends State<MerchantScreen> {
   RunState get run => widget.run;
+
+  /// 상인에게 부적을 받거나 강화할 때마다 판을 저장한다(자동 저장, 14단계).
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    AutoSave.instance.save(run);
+  }
 
   /// 바로 전 결과 한 줄. null이면 기본 안내.
   String? _notice;
@@ -166,7 +174,10 @@ class _MerchantScreenState extends State<MerchantScreen> {
   void _go(String route) {
     // 상인을 만나고 나가면 상인은 떠난다(다음에 다시 오지 않는다).
     if (run.merchantHere) run.leaveMerchant();
-    if (route == Routes.forge) run.nextDay();
+    if (route == Routes.forge) {
+      run.nextDay();
+      AutoSave.instance.save(run);
+    }
     Navigator.pushReplacementNamed(context, route, arguments: run);
   }
 

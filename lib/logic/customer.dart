@@ -166,6 +166,27 @@ class Order {
   /// [level]에서 납품하면 받는 돈(보수 + 팁).
   int payoutAt(int level) => pay + tipAt(level);
 
+  /// 저장용 값(자동 저장, 14단계). 보수·위약금은 손님 종류에서 다시 나오니 적지 않는다.
+  Map<String, Object?> toSave() => {
+    'kind': kind.name,
+    'weapon': weapon.name,
+    'startLevel': startLevel,
+    'target': target,
+    'royalRule': royalRule?.name,
+  };
+
+  /// [toSave]로 저장한 주문을 되살린다.
+  static Order fromSave(Map<String, Object?> json) {
+    final rule = json['royalRule'] as String?;
+    return Order(
+      kind: CustomerKind.values.byName(json['kind'] as String),
+      weapon: WeaponKind.values.byName(json['weapon'] as String),
+      startLevel: (json['startLevel'] as num).toInt(),
+      target: (json['target'] as num).toInt(),
+      royalRule: rule == null ? null : RoyalRule.values.byName(rule),
+    );
+  }
+
   @override
   String toString() =>
       '${kind.label}: $weaponName +$startLevel → +$target (보수 $pay, 위약금 $penalty)';

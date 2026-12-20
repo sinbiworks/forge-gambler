@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_gambler/save/auto_save.dart';
 import 'package:forge_gambler/app.dart';
 import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_engine.dart';
@@ -88,6 +89,8 @@ void main() {
   // 앞 테스트에서 읽어 둔 확률표(캐시)를 지운다. 캐시된 읽기 작업은 앞 테스트의
   // 가짜 시계에 묶여 있어서, 다음 테스트에서 기다리면 끝나지 않는다.
   setUp(rootBundle.clear);
+  // 자동 저장(14단계)은 앱 하나에 하나라, 앞 테스트가 남긴 저장된 판을 지운다.
+  setUp(() => AutoSave.instance.resetForTest());
 
   testWidgets('타이틀 화면에 게임 이름과 시작 버튼이 보인다', (tester) async {
     await tester.pumpWidget(const ForgeGamblerApp());

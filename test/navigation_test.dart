@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_gambler/save/auto_save.dart';
 import 'package:forge_gambler/app.dart';
 import 'package:forge_gambler/logic/run_state.dart';
 import 'package:forge_gambler/ui/forge_screen.dart';
@@ -71,6 +72,8 @@ void main() {
   // 앞 테스트에서 읽어 둔 확률표(캐시)를 지운다. 캐시된 읽기 작업은 앞 테스트의
   // 가짜 시계에 묶여 있어서, 다음 테스트에서 기다리면 끝나지 않는다.
   setUp(rootBundle.clear);
+  // 자동 저장(14단계)은 앱 하나에 하나라, 앞 테스트가 남긴 저장된 판을 지운다.
+  setUp(() => AutoSave.instance.resetForTest());
 
   testWidgets('타이틀의 시작하기를 누르면 홈이 열리고, 타이틀로를 누르면 돌아온다', (tester) async {
     await startApp(tester);
@@ -220,7 +223,7 @@ void main() {
     expect(onTop(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('영업 중 홈을 누르면 한 번 묻고, 그만두기를 누르면 홈으로 간다', (tester) async {
+  testWidgets('영업 중 홈을 누르면 한 번 묻고, 홈으로 가기를 누르면 홈으로 간다', (tester) async {
     await startApp(tester);
     await tapText(tester, '시작하기');
     await tapText(tester, '영업 시작');
@@ -236,9 +239,83 @@ void main() {
     expect(onTop(ForgeScreen), findsOneWidget);
 
     await tapText(tester, '홈');
-    await tapText(tester, '그만두기');
+    await tapText(tester, '홈으로 가기');
     expect(onTop(HomeScreen), findsOneWidget);
     expect(find.byType(ForgeScreen), findsNothing);
+  });
+
+  testWidgets('영업 중 홈으로 가도 판이 저장되어, 홈의 이어하기로 그 자리에 돌아온다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    expect(find.byKey(const ValueKey('menu-continue')), findsNothing);
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    await waitForForge(tester);
+
+    // 주문을 받아 한 번 두드려 골드를 바꿔 둔다.
+    await tester.tap(find.text('받기'));
+    await tester.pump();
+    await tester.tap(find.text('망치'));
+    await wait(tester);
+    final gold = textOf(tester, 'gold');
+    final hearts = textOf(tester, 'hearts');
+
+    await tapText(tester, '홈');
+    expect(find.text('지금 판은 저장돼요.\n홈의 [이어하기]로 다시 이어 할 수 있어요.'), findsOneWidget);
+    await tapText(tester, '홈으로 가기');
+    expect(onTop(HomeScreen), findsOneWidget);
+    expect(find.text('일반 모드 · 1/5일'), findsOneWidget);
+
+    // 이어하기: 확률표·부적 목록을 읽은 뒤 영업 화면이 같은 골드로 열린다.
+    await tester.tap(find.text('이어하기'));
+    for (
+      var i = 0;
+      i < 100 && find.byType(ForgeScreen).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await wait(tester);
+    expect(onTop(ForgeScreen), findsOneWidget);
+    expect(textOf(tester, 'gold'), gold);
+    expect(textOf(tester, 'hearts'), hearts);
+    expect(textOf(tester, 'day'), '1/5일');
+
+    // 저장된 판이 있을 때 새 판을 시작하면 한 번 묻는다.
+    await tapText(tester, '홈');
+    await tapText(tester, '홈으로 가기');
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    expect(find.text('새 판을 시작할까요?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('new-run-confirm')));
+    await wait(tester);
+    await waitForForge(tester);
+    expect(onTop(ForgeScreen), findsOneWidget);
+    expect(textOf(tester, 'gold'), '100');
+  });
+
+  testWidgets('판이 끝나 결과 화면이 열리면 저장된 판이 지워진다', (tester) async {
+    await startApp(tester);
+    await tapText(tester, '시작하기');
+    await tapText(tester, '영업 시작');
+    await tapText(tester, '일반 모드');
+    await waitForForge(tester);
+    final run = tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!;
+    run.reputation = 1;
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+    await tester.tap(find.text('거절'));
+    await tester.pump();
+    await wait(tester);
+    expect(AutoSave.instance.savedRun.value, isNotNull);
+    await tapText(tester, '결과 보기');
+    await wait(tester);
+    expect(AutoSave.instance.savedRun.value, isNull);
+    await tapText(tester, '홈으로');
+    expect(find.byKey(const ValueKey('menu-continue')), findsNothing);
   });
 
   testWidgets('하드·무한 모드는 아직 잠겨 있다', (tester) async {

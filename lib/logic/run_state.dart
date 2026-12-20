@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'charm.dart';
 import 'charm_shop.dart';
+import 'enhance_engine.dart';
+import 'enhance_table.dart';
 import 'forge_session.dart';
 import 'run_plan.dart';
 
@@ -24,7 +26,7 @@ enum RunMode {
 ///
 /// 화면을 옮겨 다녀도(영업 → 하루 정산 → 상점 → 다음 날 영업) 같은 객체를
 /// 넘겨주기 때문에 골드와 무기가 이어진다. 화면은 이 객체를 읽고 쓰기만 한다.
-/// 자동 저장(14단계)이 생기면 이 객체를 통째로 저장하면 된다.
+/// 자동 저장(14단계)은 [RunSave]가 이 객체를 JSON 하나로 바꿔 저장한다.
 class RunState {
   RunState({this.mode = RunMode.normal, ForgeSession? session}) {
     this.session = session;
@@ -285,6 +287,82 @@ class RunState {
 
   /// [index]번 칸의 부적을 판다. 받은 골드, 팔 수 없으면 null.
   int? sellCharm(int index) => shop?.sell(session, index);
+}
+
+// ───────────────────────── 자동 저장(14단계) ─────────────────────────
+
+/// 한 판을 저장 파일 하나(JSON)로 바꾸고 되살린다.
+///
+/// 저장 파일 모양이 바뀌면 [version]을 올린다. 다른 버전 파일은 읽지 않고 버린다
+/// (이어하기 버튼이 사라질 뿐, 앱은 멈추지 않는다).
+class RunSave {
+  RunSave._();
+
+  /// 저장 파일 모양 번호.
+  static const int version = 1;
+
+  /// [run]을 저장용 값으로 바꾼다. 영업을 한 번도 열지 않았으면(영업 상태 없음) null.
+  static Map<String, Object?>? encode(RunState run) {
+    final session = run.session;
+    if (session == null) return null;
+    return {
+      'version': version,
+      'mode': run.mode.name,
+      'day': run.day,
+      'session': session.toSave(),
+      'merchantDone': run._merchantDone.toList(),
+      'merchantOffers': {
+        for (final e in run._merchantOffers.entries)
+          '${e.key}': [for (final c in e.value) c.id],
+      },
+      'shopPaid': run.shop?.paidPrices ?? const <String, int>{},
+      'unlocked': run.shop?.unlockedIds?.toList(),
+    };
+  }
+
+  /// [encode]로 만든 값을 한 판으로 되살린다. 버전이 다르거나 값이 깨졌으면 null.
+  /// [table]과 [catalog]는 앱이 읽어 둔 확률표와 부적 목록이다.
+  static RunState? decode(
+    Map<String, Object?> json, {
+    required EnhanceTable table,
+    required CharmCatalog catalog,
+  }) {
+    try {
+      if (json['version'] != version) return null;
+      final run = RunState(mode: RunMode.values.byName(json['mode'] as String))
+        ..day = (json['day'] as num).toInt()
+        ..charmCatalog = catalog;
+      final session = ForgeSession(
+        EnhanceEngine(table),
+        charms: CharmLoadout(slots: catalog.slots),
+        plan: run.plan,
+      )..loadSave((json['session'] as Map).cast(), catalog);
+      // 영업 상태에 저장된 평판이 판의 평판이다(끼울 때 덮어쓰지 않게 먼저 맞춘다).
+      run._reputation = session.reputation;
+      run.session = session;
+      run._merchantDone.addAll([
+        for (final d in (json['merchantDone'] as List? ?? const []))
+          (d as num).toInt(),
+      ]);
+      for (final e in ((json['merchantOffers'] as Map?) ?? const {}).entries) {
+        run._merchantOffers[int.parse(e.key as String)] = List.unmodifiable([
+          for (final id in e.value as List)
+            if (catalog.byId(id as String) case final Charm c) c,
+        ]);
+      }
+      final shop = run.shop!;
+      final unlocked = json['unlocked'] as List?;
+      if (unlocked != null) shop.unlockedIds = unlocked.cast<String>().toSet();
+      shop.restorePaid({
+        for (final e in ((json['shopPaid'] as Map?) ?? const {}).entries)
+          e.key as String: (e.value as num).toInt(),
+      });
+      return run;
+    } catch (_) {
+      // 깨진 파일, 이름이 바뀐 손님·무기 같은 것: 이어하기를 포기한다.
+      return null;
+    }
+  }
 }
 
 /// 떠돌이 상인에게 부적을 받거나 강화받을 때의 결과.

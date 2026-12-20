@@ -106,6 +106,28 @@ class OrderRecord {
   /// 이 손님 한 명으로 실제로 늘거나 준 골드(보수·위약금 - 망치질 비용).
   int get net => goldChange - hammerCost;
 
+  /// 저장용 값(자동 저장, 14단계).
+  Map<String, Object?> toSave() => {
+    'day': day,
+    'order': order.toSave(),
+    'outcome': outcome.name,
+    'level': level,
+    'goldChange': goldChange,
+    'hammerCost': hammerCost,
+    'reputationChange': reputationChange,
+  };
+
+  /// [toSave]로 저장한 기록을 되살린다.
+  static OrderRecord fromSave(Map<String, Object?> json) => OrderRecord(
+    day: (json['day'] as num).toInt(),
+    order: Order.fromSave((json['order'] as Map).cast<String, Object?>()),
+    outcome: OrderOutcome.values.byName(json['outcome'] as String),
+    level: (json['level'] as num).toInt(),
+    goldChange: (json['goldChange'] as num).toInt(),
+    hammerCost: (json['hammerCost'] as num?)?.toInt() ?? 0,
+    reputationChange: (json['reputationChange'] as num?)?.toInt() ?? 0,
+  );
+
   @override
   String toString() => '$day일 ${order.kind.label} ${outcome.label} $goldChange';
 }
@@ -808,6 +830,79 @@ class ForgeSession {
     charms: charms.memo(),
   );
 
+  // ───────────────────────── 자동 저장(14단계) ─────────────────────────
+  //
+  // 기획안: "망치질 한 번마다 자동 저장. 앱을 꺼도 그 자리에서 다시 시작한다.
+  // 결과가 나온 뒤에 저장하므로 앱을 껐다 켜서 파괴를 없던 일로 만들 수 없다."
+  // 그래서 저장 값에는 결과가 이미 반영된 골드·단계·기록이 들어간다.
+  // 저장하지 않는 것: 난수의 속(다시 켜면 새로 굴린다), 방금 결과 한 줄·타이밍 판정
+  // (화면 꾸밈), 시간의 모래로 되돌릴 직전 상태(다시 켜면 되돌리기는 사라진다.
+  // 남은 사용 횟수는 그대로).
+
+  /// 저장용 값. 화면이 아니라 이 객체가 "무엇을 저장할지"를 안다.
+  Map<String, Object?> toSave() => {
+    'gold': _gold,
+    'day': _day,
+    'level': _level,
+    'hasWeapon': _hasWeapon,
+    'hammerCount': _hammerCount,
+    'bestLevel': _bestLevel,
+    'reputation': reputation,
+    'offer': _offer?.toSave(),
+    'order': _order?.toSave(),
+    'orderSpent': _orderSpent,
+    'records': [for (final r in _records) r.toSave()],
+    'interest': {for (final e in _interest.entries) '${e.key}': e.value},
+    'heat': engine.failStreak,
+    'perfectStreak': timing.perfectStreak,
+    'charms': charms.toSave(),
+  };
+
+  /// [toSave]로 저장한 값을 이 객체에 되살린다. 새로 만든 영업 상태에 한 번 부른다.
+  /// [catalog]는 부적을 id로 다시 찾을 목록이다.
+  void loadSave(Map<String, Object?> json, CharmCatalog catalog) {
+    int i(String k) => (json[k] as num?)?.toInt() ?? 0;
+    Order? order(String k) {
+      final m = json[k];
+      return m == null ? null : Order.fromSave((m as Map).cast());
+    }
+
+    _gold = i('gold');
+    _day = i('day');
+    _level = i('level');
+    _hasWeapon = json['hasWeapon'] as bool? ?? false;
+    _hammerCount = i('hammerCount');
+    _bestLevel = i('bestLevel');
+    reputation = (json['reputation'] as num?)?.toInt() ?? startReputation;
+    _offer = order('offer');
+    _order = order('order');
+    _orderSpent = i('orderSpent');
+    _records
+      ..clear()
+      ..addAll([
+        for (final r in (json['records'] as List? ?? const []))
+          OrderRecord.fromSave((r as Map).cast()),
+      ]);
+    _interest
+      ..clear()
+      ..addAll({
+        for (final e in ((json['interest'] as Map?) ?? const {}).entries)
+          int.parse(e.key as String): (e.value as num).toInt(),
+      });
+    engine.restoreHeat(i('heat'));
+    timing.restoreStreak(i('perfectStreak'));
+    charms.loadSave(
+      ((json['charms'] as Map?) ?? const {}).cast<String, Object?>(),
+      catalog,
+    );
+    _undo = null;
+    _lastResult = null;
+    _lastTiming = null;
+    _lastCharmNote = null;
+    // 부적이 바꾸는 타이밍 값(정 맞은 모루, 왕실 주문 판정 창 절반 등)을 다시 맞춘다.
+    _applyTimingCharms();
+  }
+
   // ───────────────────────── 하루 정산 ─────────────────────────
 
   /// 하루를 마감할 때 한 번 부른다. 비밀 금고 이자를 더하고 그 값을 돌려준다.
@@ -822,6 +917,9 @@ class ForgeSession {
     _undo = null;
     return interest;
   }
+
+  /// 오늘 하루 정산(마감)을 이미 했는지. 그러면 앱을 다시 켤 때 하루 정산 화면으로 간다.
+  bool get isDaySettled => _day > 0 && _interest.containsKey(_day);
 
   /// [day]일째 받은 이자(없으면 0).
   int interestOn(int day) => _interest[day] ?? 0;

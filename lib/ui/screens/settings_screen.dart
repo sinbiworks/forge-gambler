@@ -7,8 +7,8 @@ import 'game_page.dart';
 
 /// 10. 설정 화면. 효과음과 진동을 켜고 끈다.
 ///
-/// 값은 [AppSettings]에 있고, 지금은 앱을 끄면 처음 값(켜짐)으로 돌아간다.
-/// 기기에 저장하는 것은 14단계(자동 저장)에서 붙인다.
+/// 값은 [AppSettings]에 있고, 바꾸면 자동 저장(14단계)이 기기에 저장한다.
+/// 앱을 다시 켜도 고른 값이 남는다.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 

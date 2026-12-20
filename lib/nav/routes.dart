@@ -84,9 +84,8 @@ void goHome(BuildContext context) {
       .pushNamedAndRemoveUntil(Routes.home, (route) => route.isFirst);
 }
 
-/// 판 도중에 홈으로 가려 할 때 한 번 묻는다. "그만두기"를 고르면 홈으로 간다.
-///
-/// 자동 저장(14단계)이 생기기 전이라 지금은 진행 중인 판이 사라진다고 알려 준다.
+/// 판 도중에 홈으로 가려 할 때 한 번 묻는다. "홈으로 가기"를 고르면 홈으로 간다.
+/// 판은 자동 저장되어 있어서, 홈의 [이어하기]로 그 자리에서 다시 시작한다(14단계).
 Future<void> confirmLeaveRun(BuildContext context) async {
   final leave = await showDialog<bool>(
     context: context,
@@ -98,7 +97,7 @@ Future<void> confirmLeaveRun(BuildContext context) async {
         style: TextStyle(color: Palette.text, fontSize: 18),
       ),
       content: const Text(
-        '지금 판은 저장되지 않아요.\n(자동 저장은 나중에 들어가요)',
+        '지금 판은 저장돼요.\n홈의 [이어하기]로 다시 이어 할 수 있어요.',
         style: TextStyle(color: Palette.textDim, fontSize: 14, height: 1.5),
       ),
       actions: [
@@ -108,7 +107,7 @@ Future<void> confirmLeaveRun(BuildContext context) async {
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('그만두기', style: TextStyle(color: Palette.forge)),
+          child: const Text('홈으로 가기', style: TextStyle(color: Palette.forge)),
         ),
       ],
     ),

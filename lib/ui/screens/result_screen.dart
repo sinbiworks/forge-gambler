@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
@@ -23,10 +24,26 @@ class ResultArgs {
 ///
 /// 5일째 왕실 주문을 납품하면 성공, 왕실 주문에 실패하거나 골드가 바닥나면 실패다.
 /// 평판 하트를 모두 잃어 폐업해도 실패다.
-class ResultScreen extends StatelessWidget {
+///
+/// 판이 끝났으니 화면이 열릴 때 자동 저장한 판을 지운다(홈의 [이어하기]가 사라진다).
+class ResultScreen extends StatefulWidget {
   const ResultScreen({super.key, required this.args});
 
   final ResultArgs args;
+
+  @override
+  State<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends State<ResultScreen> {
+  ResultArgs get args => widget.args;
+
+  @override
+  void initState() {
+    super.initState();
+    // 판 정보 없이 열린 결과 화면(테스트 등)은 진행 중인 판과 상관이 없다.
+    if (args.run != null) AutoSave.instance.clear();
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -790,6 +790,52 @@ class CharmLoadout {
     lastAttemptDay: _lastAttemptDay,
   );
 
+  // ───────────────────────── 자동 저장(14단계) ─────────────────────────
+
+  /// 저장용 값: 끼운 부적(id, 강화 여부)과 쓴 횟수 기록 전부.
+  /// 부적의 효과 수치는 저장하지 않는다(불러올 때 charms.json에서 다시 만든다).
+  Map<String, Object?> toSave() => {
+    'charms': [
+      for (final c in _charms) {'id': c.id, 'empowered': c.empowered},
+    ],
+    'catPawDay': _catPawDay,
+    'catPawUsedToday': _catPawUsedToday,
+    'insuranceUsed': _insuranceUsed,
+    'reviveUsed': _reviveUsed,
+    'failStreak': _failStreak,
+    'dice': _dice,
+    'orderAttempts': _orderAttempts,
+    'lastWasKeep': _lastWasKeep,
+    'shieldArmed': _shieldArmed,
+    'lastAttemptDay': _lastAttemptDay,
+    'undoUsed': _undoUsed,
+  };
+
+  /// [toSave]로 저장한 값을 되살린다. [catalog]에 없는 부적 id는 건너뛴다
+  /// (나중 버전에서 부적이 빠져도 저장 파일 때문에 앱이 멈추지 않게).
+  void loadSave(Map<String, Object?> json, CharmCatalog catalog) {
+    _charms.clear();
+    for (final raw in (json['charms'] as List? ?? const [])) {
+      final m = raw as Map;
+      final base = catalog.byId(m['id'] as String);
+      if (base == null || has(base.id) || isFull) continue;
+      final empowered = (m['empowered'] as bool? ?? false) && base.canEmpower;
+      _charms.add(empowered ? base.empower() : base);
+    }
+    int i(String k) => (json[k] as num?)?.toInt() ?? 0;
+    _catPawDay = i('catPawDay');
+    _catPawUsedToday = i('catPawUsedToday');
+    _insuranceUsed = i('insuranceUsed');
+    _reviveUsed = i('reviveUsed');
+    _failStreak = i('failStreak');
+    _dice = (json['dice'] as num?)?.toInt();
+    _orderAttempts = i('orderAttempts');
+    _lastWasKeep = json['lastWasKeep'] as bool? ?? false;
+    _shieldArmed = json['shieldArmed'] as bool? ?? false;
+    _lastAttemptDay = i('lastAttemptDay');
+    _undoUsed = i('undoUsed');
+  }
+
   /// [memo] 때의 사용 기록으로 돌아간다.
   void restore(LoadoutMemo memo) {
     _catPawDay = memo.catPawDay;

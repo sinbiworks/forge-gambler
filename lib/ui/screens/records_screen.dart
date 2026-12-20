@@ -10,9 +10,7 @@ class RecordsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const GamePage(
       title: '기록',
-      children: [
-        ComingSoonBox(note: '최고 단계, 최고 골드, 판 기록은\n자동 저장(14단계) 뒤에 채워요'),
-      ],
+      children: [ComingSoonBox(note: '최고 단계, 최고 골드, 판 기록은\n나중 단계에서 채워요')],
     );
   }
 }

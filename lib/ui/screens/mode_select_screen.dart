@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
+import '../../save/auto_save.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
@@ -17,7 +18,43 @@ class ModeSelectScreen extends StatelessWidget {
     RunMode.endless: '18단계에서 열려요',
   };
 
-  void _start(BuildContext context, RunMode mode) {
+  Future<void> _start(BuildContext context, RunMode mode) async {
+    // 이어 할 판이 있으면 새 판을 시작하기 전에 한 번 묻는다(새 판이 저장을 덮어쓴다).
+    final saved = AutoSave.instance.savedRun.value;
+    if (saved != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: Palette.night,
+          shape: const RoundedRectangleBorder(),
+          title: const Text(
+            '새 판을 시작할까요?',
+            style: TextStyle(color: Palette.text, fontSize: 18),
+          ),
+          content: Text(
+            '저장된 판(${saved.modeLabel} · ${saved.dayLabel})은 사라져요.',
+            style: const TextStyle(color: Palette.textDim, fontSize: 14),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('그만두기', style: TextStyle(color: Palette.text)),
+            ),
+            TextButton(
+              key: const ValueKey('new-run-confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                '새로 시작',
+                style: TextStyle(color: Palette.forge),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+      await AutoSave.instance.clear();
+      if (!context.mounted) return;
+    }
     // 새 판을 만들고 영업 화면을 연다. 모드 선택 화면은 영업 화면으로 바꿔 끼워서,
     // 영업 중에 '뒤로'를 누르면 모드 선택이 아니라 홈 쪽으로 돌아가게 한다.
     Navigator.pushReplacementNamed(

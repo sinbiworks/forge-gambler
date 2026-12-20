@@ -167,6 +167,9 @@ class HammerTiming {
   /// 지금까지 이어진 퍼펙트 횟수.
   int _perfectStreak = 0;
 
+  /// 저장해 둔 퍼펙트 연속 횟수로 되돌린다(자동 저장, 14단계).
+  void restoreStreak(int streak) => _perfectStreak = streak < 0 ? 0 : streak;
+
   /// 탭 타이밍 보정(ms). 양수면 "내 폰은 늦게 반응하니 그만큼 앞당겨 판정"한다.
   int get inputOffsetMs => _inputOffsetMs;
   set inputOffsetMs(int value) =>
