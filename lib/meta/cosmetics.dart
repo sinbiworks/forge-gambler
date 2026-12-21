@@ -128,7 +128,7 @@ class Cosmetics {
       name: '별빛 망치',
       price: 0,
       source: CosmeticSource.endlessRecord,
-      note: '무한 모드에서 +15를 처음 넘기면',
+      note: '무한 모드에서 +15를 처음 넘기면 얻어요.',
       colors: [Color(0xFF7A8CFF), Color(0xFF4E5BD0), Color(0xFF262C78)],
     ),
     // ── 모루 ──
@@ -167,7 +167,7 @@ class Cosmetics {
       name: '불꽃 모루',
       price: 0,
       source: CosmeticSource.endlessRecord,
-      note: '무한 모드에서 +20을 처음 넘기면',
+      note: '무한 모드에서 +20을 처음 넘기면 얻어요.',
       colors: [Color(0xFFFFB347), Color(0xFFC2451B), Color(0xFF5A1408)],
     ),
     // ── 무기 외형(무기 종류마다 하나, 기본은 원래 색) ──
@@ -265,7 +265,7 @@ class Cosmetics {
       name: '핏빛 간판',
       price: 0,
       source: CosmeticSource.hardClear,
-      note: '하드 모드를 처음 클리어하면',
+      note: '하드 모드를 처음 클리어하면 얻어요.',
       colors: [Color(0xFF5A1420), Color(0xFFE5484D), Color(0xFFFFF4E0)],
     ),
     // ── 벽 장식(기본은 없음) ──
