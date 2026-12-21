@@ -8,7 +8,7 @@
 // - 5일차: 손님 2명 뒤에 왕실 주문(12단계).
 //
 // 순수 Dart 코드라 Flutter 없이 테스트할 수 있다. 숫자를 바꾸고 싶으면 이 파일의
-// [RunPlan.standard]만 고치면 된다(밸런스 조정은 22단계).
+// [RunPlan.standard]만 고치면 된다(밸런스 조정은 24단계).
 
 import 'dart:math';
 
@@ -133,7 +133,7 @@ class RunPlan {
 
   /// 무한 모드 판(끝이 없다, 18단계). 1~4일차는 5일 판과 같고, 5일째부터는 4일차 구성을
   /// 되풀이하며 날마다 난이도가 오른다(왕실 주문 없음, 떠돌이 상인은 3일째 한 번).
-  /// 난이도 곡선은 [endlessTargetUp], [endlessPenaltyPercent]에 있다(22단계에서 다시 본다).
+  /// 난이도 곡선은 [endlessTargetUp], [endlessPenaltyPercent]에 있다(24단계에서 다시 본다).
   static final RunPlan endless = RunPlan(
     days: null,
     plans: [for (final p in standard.plans.take(4)) p],

@@ -1,5 +1,5 @@
 {
-  "_설명": "하드 모드 제약(대가) 20종(17단계, docs/CHARMS.md 4절). 하드 모드에서 부적을 살 때마다 하나씩 붙고 판이 끝날 때까지 남는다. weight는 light(가벼움, 일반 부적)·medium(중간, 희귀)·heavy(무거움, 에픽)·severe(아주 무거움, 전설). effects는 부적과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓰고, 대부분 부적 효과의 반대(음수 값)다. 숫자는 처음 값이고 22단계에서 다시 본다.",
+  "_설명": "하드 모드 제약(대가) 20종(17단계, docs/CHARMS.md 4절). 하드 모드에서 부적을 살 때마다 하나씩 붙고 판이 끝날 때까지 남는다. weight는 light(가벼움, 일반 부적)·medium(중간, 희귀)·heavy(무거움, 에픽)·severe(아주 무거움, 전설). effects는 부적과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓰고, 대부분 부적 효과의 반대(음수 값)다. 숫자는 처음 값이고 24단계에서 다시 본다.",
   "curses": [
     {"id": "dull_chisel", "name": "무딘 정", "glyph": "정", "weight": "light", "text": "퍼펙트 판정 폭 -15%",
      "effects": [{"type": "perfectWidth", "percent": -15}]},
