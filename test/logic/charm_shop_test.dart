@@ -197,12 +197,20 @@ void main() {
   });
 
   group('모드별 규칙', () {
-    test('지금은 세 모드 모두 일반 규칙(하드 17단계, 무한 18단계에서 바뀜)', () {
-      for (final mode in RunMode.values) {
-        final rules = RunState.shopRulesFor(mode);
-        expect(rules.fullSlotPolicy, FullSlotPolicy.sellFirst, reason: '$mode');
-        expect(rules.canSell, isTrue);
+    test('모드별 규칙: 일반·하드는 팔아서 비우기, 무한은 버리고 사기(17·18단계)', () {
+      final normal = RunState.shopRulesFor(RunMode.normal);
+      final hard = RunState.shopRulesFor(RunMode.hard);
+      final endless = RunState.shopRulesFor(RunMode.endless);
+      expect(normal.fullSlotPolicy, FullSlotPolicy.sellFirst);
+      expect(hard.fullSlotPolicy, FullSlotPolicy.sellFirst);
+      expect(endless.fullSlotPolicy, FullSlotPolicy.discardOnBuy);
+      for (final r in [normal, hard, endless]) {
+        expect(r.canSell, isTrue);
       }
+      expect(normal.cursesOnBuy, isFalse);
+      expect(hard.cursesOnBuy, isTrue);
+      expect(endless.randomStock, isTrue);
+      expect(hard.randomStock, isFalse);
     });
 
     test('버리고 사기 규칙(무한 모드용)이면 꽉 찬 칸에서 하나 버리고 산다', () {

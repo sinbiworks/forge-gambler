@@ -131,6 +131,7 @@ class Order {
     required this.startLevel,
     required this.target,
     this.royalRule,
+    this.penaltyPercent = 0,
   }) : assert(startLevel < target);
 
   final CustomerKind kind;
@@ -154,7 +155,14 @@ class Order {
   final int target;
 
   int get pay => kind.pay;
-  int get penalty => kind.penalty;
+
+  /// 위약금. 무한 모드는 날이 갈수록 [penaltyPercent]만큼 오른다(18단계).
+  int get penalty => penaltyPercent == 0
+      ? kind.penalty
+      : (kind.penalty * (100 + penaltyPercent) / 100).round();
+
+  /// 무한 모드 난이도로 오른 위약금(%). 보통 판은 0.
+  final int penaltyPercent;
 
   /// 목표를 넘긴 단계 하나마다 붙는 팁(골드). 보수 × 팁 비율, 반올림.
   /// 예) 모험가 보수 80 × 30% = 24골드.
@@ -173,6 +181,7 @@ class Order {
     'startLevel': startLevel,
     'target': target,
     'royalRule': royalRule?.name,
+    'penaltyPercent': penaltyPercent,
   };
 
   /// [toSave]로 저장한 주문을 되살린다.
@@ -184,6 +193,7 @@ class Order {
       startLevel: (json['startLevel'] as num).toInt(),
       target: (json['target'] as num).toInt(),
       royalRule: rule == null ? null : RoyalRule.values.byName(rule),
+      penaltyPercent: (json['penaltyPercent'] as num?)?.toInt() ?? 0,
     );
   }
 

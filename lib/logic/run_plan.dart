@@ -10,6 +10,8 @@
 // 순수 Dart 코드라 Flutter 없이 테스트할 수 있다. 숫자를 바꾸고 싶으면 이 파일의
 // [RunPlan.standard]만 고치면 된다(밸런스 조정은 22단계).
 
+import 'dart:math';
+
 import 'customer.dart';
 
 /// 하루 영업의 구성.
@@ -21,6 +23,8 @@ class DayPlan {
     required this.intro,
     this.royalOrder = false,
     this.merchantAfter = false,
+    this.targetUp = 0,
+    this.penaltyPercent = 0,
   });
 
   /// 며칠째인지(1일부터).
@@ -41,13 +45,26 @@ class DayPlan {
   /// 그날 하루 정산 뒤에 떠돌이 상인이 찾아오는지(3일째).
   final bool merchantAfter;
 
+  /// 보통 손님 목표에 더하는 단계(무한 모드 난이도, 18단계). +10을 넘지는 않는다.
+  final int targetUp;
+
+  /// 보통 손님 위약금에 더하는 %(무한 모드 난이도, 18단계).
+  final int penaltyPercent;
+
   /// 왕실 주문까지 넣은, 그날 오는 손님 전부의 수.
   int get totalCustomers => customers + (royalOrder ? 1 : 0);
 }
 
 /// 한 판 전체의 구성. [days]가 null이면 끝이 없는 판(무한 모드)이다.
 class RunPlan {
-  const RunPlan({required this.days, required this.plans});
+  const RunPlan({
+    required this.days,
+    required this.plans,
+    this.growing = false,
+  });
+
+  /// 목록을 넘어간 날마다 난이도가 오르는지(무한 모드, 18단계).
+  final bool growing;
 
   /// 한 판이 며칠인지. null이면 끝이 없다.
   final int? days;
@@ -114,18 +131,41 @@ class RunPlan {
     ],
   );
 
-  /// 무한 모드 판(끝이 없다). 손님 없이 강화하는 진짜 규칙은 18단계에서 바꾼다.
-  /// 그때까지는 1~4일차 구성을 쓰고, 5일째부터는 4일차 구성을 되풀이한다(왕실 주문 없음).
+  /// 무한 모드 판(끝이 없다, 18단계). 1~4일차는 5일 판과 같고, 5일째부터는 4일차 구성을
+  /// 되풀이하며 날마다 난이도가 오른다(왕실 주문 없음, 떠돌이 상인은 3일째 한 번).
+  /// 난이도 곡선은 [endlessTargetUp], [endlessPenaltyPercent]에 있다(22단계에서 다시 본다).
   static final RunPlan endless = RunPlan(
     days: null,
     plans: [for (final p in standard.plans.take(4)) p],
+    growing: true,
   );
+
+  /// 무한 모드 [day]일째 보통 손님 목표에 더하는 단계: 6일째 +1, 9일째 +2, 12일째 +3 …
+  /// (3일마다 한 단계). 손님 목표는 +10을 넘지 않는다.
+  static int endlessTargetUp(int day) => day < 6 ? 0 : (day - 3) ~/ 3;
+
+  /// 무한 모드 [day]일째 위약금 오름(%): 5일째부터 하루 10%씩, 최대 +200%.
+  static int endlessPenaltyPercent(int day) =>
+      day < 5 ? 0 : min(200, (day - 4) * 10);
 
   /// [day]일째 구성. 판이 끝난 뒤(또는 무한 모드에서 목록을 넘어가면) 마지막 날 구성을 쓴다.
   DayPlan dayPlan(int day) {
     if (day < 1) return plans.first;
     if (day <= plans.length) return plans[day - 1];
     final last = plans.last;
+    if (growing) {
+      // 무한 모드: 마지막 구성을 되풀이하며 날마다 목표와 위약금이 오른다.
+      final up = endlessTargetUp(day);
+      final penalty = endlessPenaltyPercent(day);
+      return DayPlan(
+        day: day,
+        customers: last.customers,
+        weights: last.weights,
+        intro: up > 0 ? '손님 목표 +$up · 위약금 +$penalty%' : '위약금이 $penalty% 올랐어요',
+        targetUp: up,
+        penaltyPercent: penalty,
+      );
+    }
     // 마지막 구성을 되풀이하되, 날짜만 맞춘다.
     return DayPlan(
       day: day,

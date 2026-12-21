@@ -51,6 +51,22 @@ abstract class ShopRules {
 
   /// 부적을 살 때 제약(대가)이 붙는지. 하드 모드만 true(17단계).
   bool get cursesOnBuy => false;
+
+  /// 날마다 무작위로 진열하는지(무한 모드, 18단계). 그러면 [CharmShop]이 진열을 굴려
+  /// 기억해 두고, [stock] 대신 [rollStock]을 쓴다. 새로고침도 이때만 된다.
+  bool get randomStock => false;
+
+  /// 무작위 진열 한 번에 [unlocked] 중 [owned]를 뺀 부적을 골라 돌려준다.
+  /// 무작위 진열이 아닌 규칙은 [stock]과 같다.
+  List<Charm> rollStock(
+    Random random, {
+    required List<Charm> unlocked,
+    required List<Charm> owned,
+    required int day,
+  }) => stock(unlocked: unlocked, owned: owned, day: day);
+
+  /// 그날 [count]번째(0부터) 새로고침 값. 새로고침이 없는 규칙은 null.
+  int? refreshCost(int count) => null;
 }
 
 /// 일반 모드 상점: 해금한 부적 전부를 고정 목록으로 진열하고(등급 순서),
@@ -91,6 +107,76 @@ class HardShopRules extends NormalShopRules {
 
   @override
   bool get cursesOnBuy => true;
+}
+
+/// 무한 모드 상점(18단계, docs/CHARMS.md 1·5절):
+/// - 매일 해금한 부적 중 가진 것을 뺀 4장을 등급 비율대로 무작위로 진열한다.
+///   비율(처음 값): 일반 55 · 희귀 28 · 에픽 12 · 전설 5%, 10일째부터 47 · 28 · 16 · 9%.
+/// - 새로고침: 10골드, 하루 안에서 누를 때마다 +10골드.
+/// - 칸이 꽉 차면 사는 순간 가진 부적 하나를 골라 버린다(돌려받는 골드 없음).
+///   팔기도 그대로 된다(산 값의 절반).
+class EndlessShopRules extends NormalShopRules {
+  const EndlessShopRules();
+
+  /// 한 번에 진열하는 장수.
+  static const int displayCount = 4;
+
+  /// 첫 새로고침 값과, 같은 날 누를 때마다 오르는 값.
+  static const int refreshBase = 10;
+  static const int refreshStep = 10;
+
+  /// [day]일째 등급 비율(일반 · 희귀 · 에픽 · 전설, 합 100).
+  static List<int> rarityWeights(int day) =>
+      day >= 10 ? const [47, 28, 16, 9] : const [55, 28, 12, 5];
+
+  @override
+  FullSlotPolicy get fullSlotPolicy => FullSlotPolicy.discardOnBuy;
+
+  @override
+  bool get randomStock => true;
+
+  @override
+  int? refreshCost(int count) => refreshBase + refreshStep * count;
+
+  @override
+  List<Charm> rollStock(
+    Random random, {
+    required List<Charm> unlocked,
+    required List<Charm> owned,
+    required int day,
+  }) {
+    final ownedIds = {for (final c in owned) c.id};
+    // 등급별 후보(가진 부적은 뺀다).
+    final pools = {
+      for (final r in CharmRarity.values)
+        r: unlocked
+            .where((c) => c.rarity == r && !ownedIds.contains(c.id))
+            .toList(),
+    };
+    final weights = rarityWeights(day);
+    final picked = <Charm>[];
+    while (picked.length < displayCount) {
+      // 후보가 남은 등급만 놓고 비율을 다시 나눈다(전설을 다 가졌으면 나머지 등급에서).
+      final live = [
+        for (final r in CharmRarity.values)
+          if (pools[r]!.isNotEmpty) r,
+      ];
+      if (live.isEmpty) break;
+      final total = live.fold(0, (sum, r) => sum + weights[r.index]);
+      var roll = random.nextInt(total);
+      var rarity = live.last;
+      for (final r in live) {
+        if (roll < weights[r.index]) {
+          rarity = r;
+          break;
+        }
+        roll -= weights[r.index];
+      }
+      final pool = pools[rarity]!;
+      picked.add(pool.removeAt(random.nextInt(pool.length)));
+    }
+    return picked;
+  }
 }
 
 /// 사기를 눌렀을 때의 결과.
@@ -211,11 +297,79 @@ class CharmShop {
   }
 
   /// 오늘 진열. [session]이 null이면 가진 부적이 없는 것으로 본다.
-  List<Charm> stock(ForgeSession? session, {int day = 1}) => rules.stock(
-    unlocked: unlocked,
-    owned: session?.charms.charms ?? const [],
-    day: day,
-  );
+  /// 무한 모드는 그날 처음 볼 때 무작위로 굴려 두고, 새로고침 전까지 그대로 쓴다
+  /// (산 부적도 진열에 남아 '보유'로 보인다).
+  List<Charm> stock(ForgeSession? session, {int day = 1}) {
+    final owned = session?.charms.charms ?? const <Charm>[];
+    if (!rules.randomStock) {
+      return rules.stock(unlocked: unlocked, owned: owned, day: day);
+    }
+    if (_rolledDay != day || _rolled == null) {
+      _rolledDay = day;
+      _refreshes = 0;
+      _roll(owned, day);
+    }
+    return [
+      for (final id in _rolled!)
+        if (catalog.byId(id) case final Charm c) c,
+    ];
+  }
+
+  void _roll(List<Charm> owned, int day) {
+    _rolled = [
+      for (final c in rules.rollStock(
+        _random,
+        unlocked: unlocked,
+        owned: owned,
+        day: day,
+      ))
+        c.id,
+    ];
+  }
+
+  // ───────────────────────── 무한 모드 진열·새로고침(18단계) ─────────────────────────
+
+  int _rolledDay = 0;
+  List<String>? _rolled; // 오늘 굴린 진열(부적 id)
+  int _refreshes = 0; // 오늘 새로고침한 횟수
+
+  /// 지금 새로고침 값. 새로고침이 없는 모드면 null.
+  int? refreshCostNow({int day = 1}) {
+    if (!rules.randomStock) return null;
+    return rules.refreshCost(_rolledDay == day ? _refreshes : 0);
+  }
+
+  /// 진열을 새로 굴린다(골드를 낸다). 못 하면 그 까닭.
+  BuyResult refresh(ForgeSession? session, {int day = 1}) {
+    if (session == null) return BuyResult.noSession;
+    stock(session, day: day); // 오늘 진열이 없으면 먼저 만든다.
+    final cost = refreshCostNow(day: day);
+    if (cost == null) return BuyResult.notInStock;
+    if (session.gold < cost) return BuyResult.notEnoughGold;
+    if (session.gold - cost < session.cheapestHammerCost) {
+      return BuyResult.needReserve;
+    }
+    session.changeGold(-cost);
+    _refreshes++;
+    _roll(session.charms.charms, day);
+    return BuyResult.bought;
+  }
+
+  /// 저장용: 무작위 진열(날, 부적 id, 새로고침 횟수).
+  Map<String, Object?> rolledToSave() => {
+    'day': _rolledDay,
+    'ids': _rolled,
+    'refreshes': _refreshes,
+  };
+
+  /// 저장해 둔 무작위 진열을 되살린다.
+  void restoreRolled(Map<String, Object?>? json) {
+    if (json == null) return;
+    _rolledDay = (json['day'] as num?)?.toInt() ?? 0;
+    final ids = json['ids'] as List?;
+    _rolled = ids?.cast<String>().toList();
+    _refreshes = (json['refreshes'] as num?)?.toInt() ?? 0;
+  }
 
   /// [charm]의 값. [session]의 부적이 값을 깎으면(상인의 저울 -20%) 깎은 값.
   int priceOf(Charm charm, [ForgeSession? session]) {

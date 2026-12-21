@@ -118,6 +118,54 @@ void main() {
     expect(find.textContaining(offer.text), findsWidgets);
   });
 
+  testWidgets('무한 모드 상점: 4장 진열, 새로고침, 꽉 차면 버릴 부적을 고른다', (tester) async {
+    phoneSize(tester);
+    final session = newSession()..changeGold(900);
+    for (final id in [
+      'charcoal',
+      'true_anvil',
+      'cat_paw',
+      'regular_ledger',
+      'cold_bucket',
+    ]) {
+      session.addCharm(catalog.byId(id)!);
+    }
+    final run = RunState(mode: RunMode.endless)
+      ..charmCatalog = catalog
+      ..session = session;
+    await tester.pumpWidget(MaterialApp(home: ShopScreen(run: run)));
+
+    // 탭 대신 새로고침 버튼, 카드 4장.
+    expect(find.byKey(const ValueKey('tab-common')), findsNothing);
+    expect(find.text('새로고침 (10골드)'), findsOneWidget);
+    final stock = run.shopStock();
+    expect(stock, hasLength(4));
+    for (final c in stock) {
+      expect(find.byKey(ValueKey('offer-${c.id}')), findsOneWidget);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('shop-refresh')));
+    await tester.pump();
+    expect(find.text('새로고침 (20골드)'), findsOneWidget);
+    expect(run.gold, 990);
+
+    // 칸이 꽉 찬 채로 사면 버릴 부적을 고르는 창이 뜬다.
+    final pick = run.shopStock().first;
+    await tester.ensureVisible(find.byKey(ValueKey('buy-${pick.id}')));
+    await tester.tap(find.byKey(ValueKey('buy-${pick.id}')));
+    // 전설 부적 그림은 반짝여서 pumpAndSettle이 끝나지 않는다. 창이 열릴 만큼만 돌린다.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('discard-pick')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('discard-0')));
+    // 전설 부적 그림은 반짝여서 pumpAndSettle이 끝나지 않는다. 창이 열릴 만큼만 돌린다.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(session.charms.has('charcoal'), isFalse);
+    expect(session.charms.has(pick.id), isTrue);
+    expect(find.textContaining('숯 한 줌을 버렸어요'), findsOneWidget);
+  });
+
   testWidgets('부적 상점: 등급 탭에서 골드로 사면 골드가 줄고 내 부적에 들어간다', (tester) async {
     phoneSize(tester);
     final run = RunState()

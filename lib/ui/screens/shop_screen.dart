@@ -16,6 +16,8 @@ import 'game_page.dart';
 /// - 해금한 부적 전부를 등급별 탭(일반 · 희귀 · 에픽 · 전설)에 고정 목록으로 진열한다.
 /// - 값은 일반 30 · 희귀 60 · 에픽 100 · 전설 150골드. 같은 부적은 두 장 가질 수 없다.
 /// - 하드 모드(17단계): 카드마다 살 때 붙는 제약(대가)이 보이고, 사면 판 끝까지 남는다.
+/// - 무한 모드(18단계): 탭 없이 무작위 4장, [새로고침](10골드, 누를 때마다 +10),
+///   칸이 꽉 차면 사는 순간 버릴 부적을 고른다(돌려받는 골드 없음).
 /// - 칸(5칸)이 꽉 차면 살 수 없다. 위쪽 '내 부적' 칸을 눌러 산 값의 절반에 팔아 비운다.
 /// - 사고 나서도 가장 싼 망치질 한 번 값은 남아야 한다(다음 날 영업을 못 하면 판이 끝나서).
 /// 실제 규칙 계산은 logic/charm_shop.dart가 하고, 이 화면은 보여 주고 누른 것을 전한다.
@@ -45,17 +47,108 @@ class _ShopScreenState extends State<ShopScreen> {
   String? _notice;
   bool _noticeIsError = false;
 
-  void _buy(Charm charm) {
+  Future<void> _buy(Charm charm) async {
     final shop = run.shop;
+    final session = run.session;
     if (shop == null) return;
     final price = run.priceOf(charm);
     final curse = run.curseFor(charm); // 하드 모드: 사면 붙는 제약
-    final result = run.buyCharm(charm);
+    int? discard;
+    // 무한 모드: 칸이 꽉 찼으면 버릴 부적을 먼저 고른다(살 수 있을 때만 묻는다).
+    if (session != null &&
+        session.charms.isFull &&
+        shop.rules.fullSlotPolicy == FullSlotPolicy.discardOnBuy &&
+        run.canBuy(charm) == BuyResult.bought) {
+      discard = await _pickDiscard(charm, session.charms.charms);
+      if (discard == null || !mounted) return;
+    }
+    final dropped = discard == null ? null : session!.charms.charms[discard];
+    final result = run.buyCharm(charm, discardIndex: discard);
     setState(() {
       if (result == BuyResult.bought) {
         _notice = curse == null
             ? '${withObject(charm.name)} 샀어요 (-$price골드)'
             : '${withObject(charm.name)} 샀어요 (-$price골드) · 대가: ${curse.name}';
+        if (dropped != null) {
+          _notice = '$_notice · ${withObject(dropped.name)} 버렸어요';
+        }
+        _noticeIsError = false;
+      } else {
+        _notice = result.message;
+        _noticeIsError = true;
+      }
+    });
+  }
+
+  /// 무한 모드: 칸이 꽉 찼을 때 버릴 부적을 고르는 창. 고른 칸 번호, 그만두면 null.
+  Future<int?> _pickDiscard(Charm incoming, List<Charm> owned) {
+    return showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('discard-pick'),
+        backgroundColor: Palette.night,
+        shape: const RoundedRectangleBorder(),
+        title: Text(
+          '${withObject(incoming.name)} 넣으려면 하나를 버려요',
+          style: const TextStyle(color: Palette.text, fontSize: 17),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '버린 부적은 골드를 돌려받지 못해요. 나중에 진열에 다시 나올 수 있어요.',
+              style: TextStyle(color: Palette.textDim, fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < owned.length; i++)
+                  GestureDetector(
+                    key: ValueKey('discard-$i'),
+                    onTap: () => Navigator.pop(dialogContext, i),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CharmBadge(charm: owned[i], size: 46),
+                        const SizedBox(height: 2),
+                        SizedBox(
+                          width: 56,
+                          child: Text(
+                            owned[i].name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Palette.text,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('그만두기', style: TextStyle(color: Palette.textDim)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 무한 모드: 진열을 새로 굴린다.
+  void _refresh() {
+    final cost = run.refreshCost;
+    final result = run.refreshShop();
+    setState(() {
+      if (result == BuyResult.bought) {
+        _notice = '진열을 새로 바꿨어요 (-$cost골드)';
         _noticeIsError = false;
       } else {
         _notice = result.message;
@@ -118,9 +211,15 @@ class _ShopScreenState extends State<ShopScreen> {
     final openSlots = session?.charms.openSlots ?? slots; // 깨진 슬롯이면 줄어든다
     final curses = session?.charms.curses ?? const <Curse>[];
     final hard = shop?.rules.cursesOnBuy ?? false;
+    final random = shop?.rules.randomStock ?? false; // 무한 모드
+    final refreshCost = run.refreshCost;
     final inTab = stock.where((c) => c.rarity == _tab).toList();
 
-    final defaultNotice = owned.length >= openSlots
+    final defaultNotice = random
+        ? (owned.length >= openSlots
+              ? '칸이 꽉 찼어요. 사면 가진 부적 하나를 골라 버려요'
+              : '오늘의 진열 ${stock.length}장 · 새로고침으로 바꿀 수 있어요')
+        : owned.length >= openSlots
         ? '칸이 꽉 찼어요. 내 부적을 눌러 팔면 칸이 비어요'
         : hard
         ? '하드 모드: 부적을 사면 카드에 적힌 대가가 붙어요'
@@ -209,25 +308,43 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
         const SizedBox(height: 12),
 
-        // ── 등급 탭 ──
-        Row(
-          children: [
-            for (final r in CharmRarity.values)
-              Expanded(
-                child: _RarityTab(
-                  rarity: r,
-                  count: stock.where((c) => c.rarity == r).length,
-                  selected: r == _tab,
-                  onTap: () => setState(() => _tab = r),
+        // ── 등급 탭(무한 모드는 탭 없이 4장을 한꺼번에) ──
+        if (random)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const ValueKey('shop-refresh'),
+              onPressed: refreshCost == null ? null : _refresh,
+              child: Text(
+                '새로고침 (${refreshCost ?? 0}골드)',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: run.gold >= (refreshCost ?? 0)
+                      ? Palette.forgeLight
+                      : Palette.destroy,
                 ),
               ),
-          ],
-        ),
+            ),
+          )
+        else
+          Row(
+            children: [
+              for (final r in CharmRarity.values)
+                Expanded(
+                  child: _RarityTab(
+                    rarity: r,
+                    count: stock.where((c) => c.rarity == r).length,
+                    selected: r == _tab,
+                    onTap: () => setState(() => _tab = r),
+                  ),
+                ),
+            ],
+          ),
         const SizedBox(height: 10),
 
         if (shop == null || stock.isEmpty)
           const ComingSoonBox(note: '부적 목록을 읽지 못했어요')
-        else if (inTab.isEmpty)
+        else if (!random && inTab.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Text(
@@ -236,7 +353,7 @@ class _ShopScreenState extends State<ShopScreen> {
             ),
           )
         else
-          for (final charm in inTab)
+          for (final charm in random ? stock : inTab)
             _OfferCard(
               charm: charm,
               price: run.priceOf(charm),

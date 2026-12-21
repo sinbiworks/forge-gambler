@@ -556,18 +556,22 @@ class ForgeSession {
     _lastTiming = null;
   }
 
-  /// 가혹한 주문(하드 모드 제약): 보통 손님 목표를 올린다. 최고 단계는 넘지 않는다.
+  /// 보통 손님 주문을 더 어렵게 만든다. 최고 단계는 넘지 않는다.
+  /// - 가혹한 주문(하드 모드 제약): 목표 +1
+  /// - 무한 모드 난이도(18단계): 그날 구성의 목표 오름과 위약금 오름
   Order _harsher(Order order) {
-    final up = charms.targetUp;
-    if (up <= 0 || order.isRoyal) return order;
-    final target = min(table.maxLevel, order.target + up);
-    if (target == order.target) return order;
+    if (order.isRoyal) return order;
+    final plan = todayPlan;
+    final up = charms.targetUp + plan.targetUp;
+    final target = min<int>(table.maxLevel, order.target + max<int>(0, up));
+    if (target == order.target && plan.penaltyPercent == 0) return order;
     return Order(
       kind: order.kind,
       weapon: order.weapon,
       startLevel: order.startLevel,
       target: target,
       royalRule: order.royalRule,
+      penaltyPercent: order.penaltyPercent + plan.penaltyPercent,
     );
   }
 

@@ -11,7 +11,8 @@ import 'run_plan.dart';
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
 ///
 /// [days]는 한 판이 며칠인지. null이면 끝이 없다(무한 모드).
-/// 하드 모드는 부적을 살 때마다 제약이 붙는다(17단계). 무한 모드 규칙은 18단계에서 채운다.
+/// 하드 모드는 부적을 살 때마다 제약이 붙는다(17단계). 무한 모드는 끝이 없고 날마다
+/// 난이도가 오르며, 상점이 무작위 진열이다(18단계).
 enum RunMode {
   normal('일반 모드', 5),
   hard('하드 모드', 5),
@@ -283,7 +284,7 @@ class RunState {
   /// 이 판의 부적 상점. 부적 목록을 아직 못 읽었으면 null.
   ///
   /// 모드마다 규칙이 다르다(docs/CHARMS.md 1절). 하드 모드는 살 때마다 제약이 붙고(17단계),
-  /// 무한 모드의 무작위 진열·버리고 사기는 18단계에서 끼운다.
+  /// 무한 모드는 무작위 진열 4장·새로고침·꽉 차면 버리고 사기다(18단계).
   CharmShop? get shop {
     final catalog = _charmCatalog;
     if (catalog == null) return null;
@@ -294,7 +295,8 @@ class RunState {
   /// [mode]의 상점 규칙.
   static ShopRules shopRulesFor(RunMode mode) => switch (mode) {
     RunMode.hard => const HardShopRules(), // 살 때마다 제약(17단계)
-    RunMode.normal || RunMode.endless => const NormalShopRules(),
+    RunMode.endless => const EndlessShopRules(), // 무작위 진열·새로고침(18단계)
+    RunMode.normal => const NormalShopRules(),
   };
 
   /// 하드 모드에서 [charm]을 사면 붙는 제약. 하드 모드가 아니거나 남은 제약이 없으면 null.
@@ -315,6 +317,13 @@ class RunState {
   /// [charm]의 지금 값(상인의 저울 같은 할인 반영). 상점이 없으면 등급 값.
   int priceOf(Charm charm) =>
       shop?.priceOf(charm, session) ?? charm.rarity.price;
+
+  /// 무한 모드 상점 새로고침 값. 새로고침이 없는 모드면 null.
+  int? get refreshCost => shop?.refreshCostNow(day: day);
+
+  /// 무한 모드 상점 진열을 새로 굴린다.
+  BuyResult refreshShop() =>
+      shop?.refresh(session, day: day) ?? BuyResult.noSession;
 
   /// [index]번 칸의 부적을 판다. 받은 골드, 팔 수 없으면 null.
   int? sellCharm(int index) => shop?.sell(session, index);
@@ -348,6 +357,7 @@ class RunSave {
       },
       'shopPaid': run.shop?.paidPrices ?? const <String, int>{},
       'curseOffers': run.shop?.curseOffersToSave(),
+      'rolled': run.shop?.rolledToSave(),
       'unlocked': run.shop?.unlockedIds?.toList(),
       'perks': run.perks.toSave(),
     };
@@ -391,6 +401,7 @@ class RunSave {
       final unlocked = json['unlocked'] as List?;
       if (unlocked != null) shop.unlockedIds = unlocked.cast<String>().toSet();
       shop.restoreCurseOffers((json['curseOffers'] as Map?)?.cast());
+      shop.restoreRolled((json['rolled'] as Map?)?.cast());
       shop.restorePaid({
         for (final e in ((json['shopPaid'] as Map?) ?? const {}).entries)
           e.key as String: (e.value as num).toInt(),

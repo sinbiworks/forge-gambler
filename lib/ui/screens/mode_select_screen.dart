@@ -8,12 +8,14 @@ import 'game_page.dart';
 
 /// 3. 모드 선택 화면. 한 판을 어떤 규칙으로 할지 고른다.
 ///
-/// 일반 모드와 하드 모드(17단계: 부적을 살 때마다 제약)가 열려 있다. 무한 모드는 18단계에서 연다.
+/// 세 모드가 모두 열려 있다: 일반, 하드(17단계: 부적을 살 때마다 제약),
+/// 무한(18단계: 끝없이, 날마다 난이도가 오르고 상점이 무작위 진열).
 class ModeSelectScreen extends StatelessWidget {
   const ModeSelectScreen({super.key});
 
   /// 아직 열리지 않은 모드. 단계가 끝나면 여기서 빼면 버튼이 눌린다.
-  static const Map<RunMode, String> _locked = {RunMode.endless: '18단계에서 열려요'};
+  /// 지금은 비어 있다(17·18단계에서 모두 열었다).
+  static const Map<RunMode, String> _locked = {};
 
   Future<void> _start(BuildContext context, RunMode mode) async {
     // 이어 할 판이 있으면 새 판을 시작하기 전에 한 번 묻는다(새 판이 저장을 덮어쓴다).
@@ -65,7 +67,7 @@ class ModeSelectScreen extends StatelessWidget {
   static String _subLabel(RunMode mode) => switch (mode) {
     RunMode.normal => '${mode.days}일 영업',
     RunMode.hard => '${mode.days}일 영업 · 부적마다 대가가 붙어요',
-    RunMode.endless => '끝없이',
+    RunMode.endless => '끝없이 · 날마다 손님이 까다로워져요',
   };
 
   @override
