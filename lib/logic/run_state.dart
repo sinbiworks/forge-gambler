@@ -11,7 +11,7 @@ import 'run_plan.dart';
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
 ///
 /// [days]는 한 판이 며칠인지. null이면 끝이 없다(무한 모드).
-/// 하드·무한 모드의 실제 규칙은 17~18단계에서 채운다. 지금은 일수만 다르다.
+/// 하드 모드는 부적을 살 때마다 제약이 붙는다(17단계). 무한 모드 규칙은 18단계에서 채운다.
 enum RunMode {
   normal('일반 모드', 5),
   hard('하드 모드', 5),
@@ -282,8 +282,8 @@ class RunState {
 
   /// 이 판의 부적 상점. 부적 목록을 아직 못 읽었으면 null.
   ///
-  /// 모드마다 규칙이 다르다(docs/CHARMS.md 1절). 지금은 세 모드 모두 일반 규칙이고,
-  /// 하드 제약은 17단계, 무한 모드의 무작위 진열·버리고 사기는 18단계에서 끼운다.
+  /// 모드마다 규칙이 다르다(docs/CHARMS.md 1절). 하드 모드는 살 때마다 제약이 붙고(17단계),
+  /// 무한 모드의 무작위 진열·버리고 사기는 18단계에서 끼운다.
   CharmShop? get shop {
     final catalog = _charmCatalog;
     if (catalog == null) return null;
@@ -293,10 +293,12 @@ class RunState {
 
   /// [mode]의 상점 규칙.
   static ShopRules shopRulesFor(RunMode mode) => switch (mode) {
-    RunMode.normal ||
-    RunMode.hard ||
-    RunMode.endless => const NormalShopRules(),
+    RunMode.hard => const HardShopRules(), // 살 때마다 제약(17단계)
+    RunMode.normal || RunMode.endless => const NormalShopRules(),
   };
+
+  /// 하드 모드에서 [charm]을 사면 붙는 제약. 하드 모드가 아니거나 남은 제약이 없으면 null.
+  Curse? curseFor(Charm charm) => shop?.curseOffer(session, charm, day: day);
 
   /// 오늘 상점 진열. 상점이 없으면 빈 목록.
   List<Charm> shopStock() => shop?.stock(session, day: day) ?? const [];
@@ -345,6 +347,7 @@ class RunSave {
           '${e.key}': [for (final c in e.value) c.id],
       },
       'shopPaid': run.shop?.paidPrices ?? const <String, int>{},
+      'curseOffers': run.shop?.curseOffersToSave(),
       'unlocked': run.shop?.unlockedIds?.toList(),
       'perks': run.perks.toSave(),
     };
@@ -387,6 +390,7 @@ class RunSave {
       final shop = run.shop!;
       final unlocked = json['unlocked'] as List?;
       if (unlocked != null) shop.unlockedIds = unlocked.cast<String>().toSet();
+      shop.restoreCurseOffers((json['curseOffers'] as Map?)?.cast());
       shop.restorePaid({
         for (final e in ((json['shopPaid'] as Map?) ?? const {}).entries)
           e.key as String: (e.value as num).toInt(),

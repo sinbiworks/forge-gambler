@@ -130,6 +130,19 @@ class EnhanceOdds {
     );
   }
 
+  /// 유지 확률에서 [points]%p를 하락으로 옮긴 새 확률(하드 모드 제약 '헐거운 집게', 17단계).
+  /// 유지보다 많이 옮기지는 않는다.
+  EnhanceOdds withKeepToDown(int points) {
+    if (points <= 0 || keep == 0) return this;
+    final move = points < keep ? points : keep;
+    return EnhanceOdds(
+      success: success,
+      keep: keep - move,
+      down: down + move,
+      destroy: destroy,
+    );
+  }
+
   /// 파괴 확률을 [points]%p만큼 유지로 옮긴 새 확률(담금질 기름, 불붙은 숯).
   /// 파괴보다 많이 옮기지는 않는다.
   EnhanceOdds withDestroyToKeep(int points) {

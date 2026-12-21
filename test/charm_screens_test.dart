@@ -15,6 +15,7 @@ import 'package:forge_gambler/logic/forge_session.dart';
 import 'package:forge_gambler/logic/run_state.dart';
 import 'package:forge_gambler/ui/charm_badge.dart';
 import 'package:forge_gambler/ui/charm_sprites.dart';
+import 'package:forge_gambler/ui/curse_badge.dart';
 import 'package:forge_gambler/ui/forge_screen.dart';
 import 'package:forge_gambler/ui/screens/merchant_screen.dart';
 import 'package:forge_gambler/ui/screens/shop_screen.dart';
@@ -79,6 +80,42 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('charm-slot-0')));
     await tester.pump();
     expect(find.textContaining('고양이 발바닥 (일반)'), findsOneWidget);
+  });
+
+  testWidgets('하드 모드 상점: 카드에 대가가 보이고, 사면 받은 제약 줄에 들어간다', (tester) async {
+    phoneSize(tester);
+    final hardCatalog = CharmCatalog.fromJson(
+      jsonDecode(File('assets/data/charms.json').readAsStringSync())
+          as Map<String, dynamic>,
+      jsonDecode(File('assets/data/curses.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    final run = RunState(mode: RunMode.hard)
+      ..charmCatalog = hardCatalog
+      ..session = newSession();
+    await tester.pumpWidget(MaterialApp(home: ShopScreen(run: run)));
+
+    final offer = run.curseFor(hardCatalog.byId('charcoal')!)!;
+    expect(find.byKey(const ValueKey('curse-charcoal')), findsOneWidget);
+    // 같은 무게 제약이 6종뿐이라 다른 카드에도 같은 대가가 보일 수 있다.
+    expect(find.textContaining('대가: ${offer.name} ('), findsWidgets);
+    expect(find.byKey(const ValueKey('curse-strip')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('buy-charcoal')));
+    await tester.pump();
+    expect(run.session!.charms.curses, [offer]);
+    expect(find.byKey(const ValueKey('curse-strip')), findsOneWidget);
+    // 산 카드는 '보유'가 되고 대가 줄은 사라진다. 받은 제약은 다른 카드에 다시 나오지 않는다.
+    expect(find.byKey(const ValueKey('curse-charcoal')), findsNothing);
+    expect(find.textContaining('대가: ${offer.name} ('), findsNothing);
+
+    // 받은 제약 줄을 누르면 내용이 뜬다.
+    await tester.ensureVisible(find.byKey(const ValueKey('curse-strip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CurseMark).first);
+    await tester.pumpAndSettle();
+    expect(find.text('받은 제약 1개'), findsOneWidget);
+    expect(find.textContaining(offer.text), findsWidgets);
   });
 
   testWidgets('부적 상점: 등급 탭에서 골드로 사면 골드가 줄고 내 부적에 들어간다', (tester) async {

@@ -8,15 +8,12 @@ import 'game_page.dart';
 
 /// 3. 모드 선택 화면. 한 판을 어떤 규칙으로 할지 고른다.
 ///
-/// 지금은 일반 모드만 열려 있다. 하드 모드는 17단계, 무한 모드는 18단계에서 연다.
+/// 일반 모드와 하드 모드(17단계: 부적을 살 때마다 제약)가 열려 있다. 무한 모드는 18단계에서 연다.
 class ModeSelectScreen extends StatelessWidget {
   const ModeSelectScreen({super.key});
 
   /// 아직 열리지 않은 모드. 단계가 끝나면 여기서 빼면 버튼이 눌린다.
-  static const Map<RunMode, String> _locked = {
-    RunMode.hard: '17단계에서 열려요',
-    RunMode.endless: '18단계에서 열려요',
-  };
+  static const Map<RunMode, String> _locked = {RunMode.endless: '18단계에서 열려요'};
 
   Future<void> _start(BuildContext context, RunMode mode) async {
     // 이어 할 판이 있으면 새 판을 시작하기 전에 한 번 묻는다(새 판이 저장을 덮어쓴다).
@@ -64,6 +61,13 @@ class ModeSelectScreen extends StatelessWidget {
     );
   }
 
+  /// 버튼 아래 작은 설명 한 줄.
+  static String _subLabel(RunMode mode) => switch (mode) {
+    RunMode.normal => '${mode.days}일 영업',
+    RunMode.hard => '${mode.days}일 영업 · 부적마다 대가가 붙어요',
+    RunMode.endless => '끝없이',
+  };
+
   @override
   Widget build(BuildContext context) {
     return GamePage(
@@ -77,9 +81,7 @@ class ModeSelectScreen extends StatelessWidget {
         for (final mode in RunMode.values)
           MenuButton(
             label: mode.label,
-            subLabel:
-                _locked[mode] ??
-                (mode.days == null ? '끝없이' : '${mode.days}일 영업'),
+            subLabel: _locked[mode] ?? _subLabel(mode),
             primary: mode == RunMode.normal,
             enabled: !_locked.containsKey(mode),
             onPressed: () => _start(context, mode),

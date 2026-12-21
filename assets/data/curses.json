@@ -1,0 +1,48 @@
+{
+  "_설명": "하드 모드 제약(대가) 20종(17단계, docs/CHARMS.md 4절). 하드 모드에서 부적을 살 때마다 하나씩 붙고 판이 끝날 때까지 남는다. weight는 light(가벼움, 일반 부적)·medium(중간, 희귀)·heavy(무거움, 에픽)·severe(아주 무거움, 전설). effects는 부적과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓰고, 대부분 부적 효과의 반대(음수 값)다. 숫자는 처음 값이고 22단계에서 다시 본다.",
+  "curses": [
+    {"id": "dull_chisel", "name": "무딘 정", "glyph": "정", "weight": "light", "text": "퍼펙트 판정 폭 -15%",
+     "effects": [{"type": "perfectWidth", "percent": -15}]},
+    {"id": "pricey_coal", "name": "비싼 숯값", "glyph": "숯", "weight": "light", "text": "망치질 비용 +1골드",
+     "effects": [{"type": "costDelta", "value": 1}]},
+    {"id": "picky_villager", "name": "깐깐한 주민", "glyph": "주", "weight": "light", "text": "동네 주민 보수 -15%",
+     "effects": [{"type": "payPercent", "percent": -15, "customer": "villager"}]},
+    {"id": "slippery_grip", "name": "미끄러운 손잡이", "glyph": "손", "weight": "light", "text": "빗나감 구간 +20% (다른 구간이 그만큼 좁아져요)",
+     "effects": [{"type": "missWidth", "percent": 20}]},
+    {"id": "cold_hearth", "name": "식은 화덕", "glyph": "화", "weight": "light", "text": "열기 게이지가 실패 1번 더 해야 가득 차요",
+     "effects": [{"type": "heatFaster", "steps": -1}]},
+    {"id": "stingy_guest", "name": "짠 손님", "glyph": "짠", "weight": "light", "text": "팁 -20%",
+     "effects": [{"type": "tipPercent", "percent": -20}]},
+
+    {"id": "cracked_anvil", "name": "금 간 모루", "glyph": "금", "weight": "medium", "text": "+4 이상을 노리는 시도에서 파괴 +2%p",
+     "effects": [{"type": "highTargetGamble", "fromTarget": 4, "success": 0, "destroy": 2}]},
+    {"id": "hasty_gauge", "name": "성급한 게이지", "glyph": "급", "weight": "medium", "text": "타이밍 게이지가 15% 빨라져요",
+     "effects": [{"type": "gaugeSlow", "percent": -15}]},
+    {"id": "tax_collector", "name": "세금 징수관", "glyph": "세", "weight": "medium", "text": "하루 정산 때 가진 골드의 10%를 내요",
+     "effects": [{"type": "dailyTax", "percent": 10}]},
+    {"id": "picky_adventurer", "name": "까다로운 모험가", "glyph": "모", "weight": "medium", "text": "모험가 보수 -20%",
+     "effects": [{"type": "payPercent", "percent": -20, "customer": "adventurer"}]},
+    {"id": "heavy_fine", "name": "무거운 위약금", "glyph": "위", "weight": "medium", "text": "위약금 +30%",
+     "effects": [{"type": "penaltyPercent", "percent": 30}]},
+    {"id": "gouging_merchant", "name": "바가지 상인", "glyph": "바", "weight": "medium", "text": "상점 값 +20%",
+     "effects": [{"type": "shopDiscount", "percent": -20}]},
+
+    {"id": "cursed_anvil", "name": "저주받은 모루", "glyph": "저", "weight": "heavy", "text": "모든 시도 성공 -3%p",
+     "effects": [{"type": "successFlat", "bonus": -3}]},
+    {"id": "blood_pact", "name": "피의 계약", "glyph": "피", "weight": "heavy", "text": "파괴되면 위약금 2배",
+     "effects": [{"type": "destroyPenaltyFactor", "factor": 2}]},
+    {"id": "broken_flow", "name": "끊긴 흐름", "glyph": "끊", "weight": "heavy", "text": "퍼펙트 연속 보너스가 없어져요",
+     "effects": [{"type": "comboDisabled"}]},
+    {"id": "loose_tongs", "name": "헐거운 집게", "glyph": "집", "weight": "heavy", "text": "하락 확률 +3%p (유지에서 가져와요)",
+     "effects": [{"type": "keepToDown", "points": 3}]},
+    {"id": "damp_firewood", "name": "덜 마른 장작", "glyph": "장", "weight": "heavy", "text": "매일 첫 시도 성공 -10%p",
+     "effects": [{"type": "dailyFirstBonus", "bonus": -10}]},
+
+    {"id": "broken_slot", "name": "깨진 슬롯", "glyph": "깨", "weight": "severe", "text": "부적 칸 1칸이 잠겨요 (이 판 동안)",
+     "effects": [{"type": "lockSlot", "count": 1}]},
+    {"id": "harsh_order", "name": "가혹한 주문", "glyph": "혹", "weight": "severe", "text": "손님 목표 단계 +1 (+10을 넘지 않아요)",
+     "effects": [{"type": "targetUp", "levels": 1}]},
+    {"id": "few_guests", "name": "적은 손님", "glyph": "적", "weight": "severe", "text": "하루 손님 1명이 줄어요 (최소 2명)",
+     "effects": [{"type": "extraCustomer", "count": -1}]}
+  ]
+}

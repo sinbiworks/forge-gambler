@@ -19,6 +19,7 @@ import '../save/auto_save.dart';
 import '../settings/app_settings.dart';
 import 'anvil_painter.dart';
 import 'charm_badge.dart';
+import 'curse_badge.dart';
 import 'customer_portrait.dart';
 import 'forge_look.dart';
 import 'palette.dart';
@@ -550,6 +551,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                       '손님 ${_s.customersSeenToday}/${_s.totalCustomersToday}',
                   hearts: widget.run.reputation,
                   maxHearts: widget.run.maxReputation,
+                  curses: _s.charms.curses,
                 ),
                 // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
                 if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
@@ -584,7 +586,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                 const SizedBox(height: 4),
                 _CharmSlots(
                   charms: _s.charms.charms,
-                  slots: _s.charms.slots,
+                  slots: _s.charms.openSlots,
                   onLongPress: _onCharmSlotLongPress,
                 ),
               ],
@@ -1061,9 +1063,13 @@ class _TopBar extends StatelessWidget {
     required this.customers,
     required this.hearts,
     this.maxHearts = RunState.startReputation,
+    this.curses = const [],
   });
 
   final String dayLabel;
+
+  /// 하드 모드에서 받은 제약(17단계). 하트 옆에 작은 표시로 그린다.
+  final List<Curse> curses;
 
   /// 하트 최대치(기본 3, 믿음직한 간판이면 4).
   final int maxHearts;
@@ -1112,6 +1118,14 @@ class _TopBar extends StatelessWidget {
           key: const ValueKey('hearts'),
           style: const TextStyle(fontSize: 18, color: Palette.heart),
         ),
+        // 하드 모드 제약: 하트 옆에 작은 표시. 누르면 내용이 뜬다.
+        if (curses.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 74),
+            child: CurseStrip(curses: curses, size: 14),
+          ),
+        ],
       ],
     );
   }

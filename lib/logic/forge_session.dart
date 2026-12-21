@@ -202,6 +202,9 @@ class ForgeSession {
   /// 하루 정산 때 받은 이자(비밀 금고). 날 → 골드.
   final Map<int, int> _interest = {};
 
+  /// 하루 정산 때 낸 세금(하드 모드 제약 '세금 징수관'). 날 → 골드.
+  final Map<int, int> _tax = {};
+
   int _gold;
 
   /// 평판 하트. 기획안: 판을 하트 3개로 시작하고, 0이 되면 폐업이다.
@@ -316,7 +319,13 @@ class ForgeSession {
       recordsOfDay(_day).length >= totalCustomersToday;
 
   /// 오늘 받는 보통 손님 수: 판 구성의 그날 손님 수 + 단골 명함.
-  int get customersToday => todayPlan.customers + charms.extraCustomers;
+  /// 적은 손님(하드 모드 제약)처럼 줄이는 값이 있어도 최소 2명은 온다
+  /// (원래 2명보다 적은 날은 그대로).
+  int get customersToday {
+    final base = todayPlan.customers;
+    final total = base + charms.extraCustomers;
+    return total < base ? max(min(2, base), total) : total;
+  }
 
   /// 오늘 오는 손님 전부: 보통 손님 + 왕실 주문(5일째). 화면의 "손님 2/3"에 쓴다.
   int get totalCustomersToday =>
@@ -399,7 +408,7 @@ class ForgeSession {
   int get destroyPenaltyNow {
     final order = _order;
     if (order == null || charms.insuranceLeft > 0) return 0;
-    final p = charms.penaltyFor(order);
+    final p = charms.destroyPenaltyFor(order);
     return p < _gold ? p : _gold;
   }
 
@@ -455,7 +464,7 @@ class ForgeSession {
   /// 부적 보정(식은 물통, 주사위, 붉은 달)과 [timingBonus]를 넣은 다음 시도 확률.
   EnhanceOdds _previewWith(int timingBonus) => engine.previewOdds(
     _level,
-    bonus: timingBonus + charms.successBonus(_level) + successBonus,
+    bonus: timingBonus + charms.successBonus(_level, day: _day) + successBonus,
     destroyBonus: charms.destroyBonus(_level),
     adjust: _adjustOdds,
   );
@@ -493,7 +502,7 @@ class ForgeSession {
 
   /// 다음 시도에 부적이 더하는 성공 보정(%p). 화면 안내에 쓴다.
   int get charmBonusNow =>
-      canHammer || isAtDecision ? charms.successBonus(_level) : 0;
+      canHammer || isAtDecision ? charms.successBonus(_level, day: _day) : 0;
 
   /// 타이밍 보정 [bonus]%p를 더했을 때의 다음 시도 확률.
   /// 망치를 누른 직후 "내 손이 바꾼 확률"을 0.3초 보여 줄 때 쓴다.
@@ -539,12 +548,27 @@ class ForgeSession {
     // 보통 손님을 다 받은 뒤 마지막 자리는 왕실 주문(5일째).
     final next = todayPlan.royalOrder && seen >= customersToday
         ? customers.royal(_day)
-        : customers.next(_day, weights: todayPlan.weights);
+        : _harsher(customers.next(_day, weights: todayPlan.weights));
     _offer = next;
     _level = next.startLevel;
     _hasWeapon = true;
     _lastResult = null;
     _lastTiming = null;
+  }
+
+  /// 가혹한 주문(하드 모드 제약): 보통 손님 목표를 올린다. 최고 단계는 넘지 않는다.
+  Order _harsher(Order order) {
+    final up = charms.targetUp;
+    if (up <= 0 || order.isRoyal) return order;
+    final target = min(table.maxLevel, order.target + up);
+    if (target == order.target) return order;
+    return Order(
+      kind: order.kind,
+      weapon: order.weapon,
+      startLevel: order.startLevel,
+      target: target,
+      royalRule: order.royalRule,
+    );
   }
 
   /// 기다리는 손님의 주문을 받는다. 이제 망치를 두드릴 수 있다.
@@ -613,7 +637,7 @@ class ForgeSession {
       case OrderOutcome.delivered:
         change = charms.payoutAt(order, _level);
       case OrderOutcome.destroyed:
-        final penalty = charms.penaltyFor(order);
+        final penalty = charms.destroyPenaltyFor(order); // 피의 계약이면 2배
         change = insurancePayout ?? -(penalty < _gold ? penalty : _gold);
         // 연금술사의 돌: 부서진 단계 × 10골드(위약금은 그대로 낸다).
         change += charms.scrapGoldFor(_level);
@@ -717,7 +741,7 @@ class ForgeSession {
     );
     final raw = engine.attempt(
       _level,
-      bonus: bonus + charms.successBonus(_level) + successBonus,
+      bonus: bonus + charms.successBonus(_level, day: _day) + successBonus,
       destroyBonus: charms.destroyBonus(_level),
       adjust: _adjustOdds,
     );
@@ -910,6 +934,7 @@ class ForgeSession {
     'orderSpent': _orderSpent,
     'records': [for (final r in _records) r.toSave()],
     'interest': {for (final e in _interest.entries) '${e.key}': e.value},
+    'tax': {for (final e in _tax.entries) '${e.key}': e.value},
     'heat': engine.failStreak,
     'perfectStreak': timing.perfectStreak,
     'charms': charms.toSave(),
@@ -952,6 +977,12 @@ class ForgeSession {
         for (final e in ((json['interest'] as Map?) ?? const {}).entries)
           int.parse(e.key as String): (e.value as num).toInt(),
       });
+    _tax
+      ..clear()
+      ..addAll({
+        for (final e in ((json['tax'] as Map?) ?? const {}).entries)
+          int.parse(e.key as String): (e.value as num).toInt(),
+      });
     engine.restoreHeat(i('heat'));
     timing.restoreStreak(i('perfectStreak'));
     charms.loadSave(
@@ -977,12 +1008,19 @@ class ForgeSession {
     final interest = charms.interestFor(_gold);
     _gold += interest;
     _interest[_day] = interest;
+    // 세금 징수관(하드 모드 제약): 이자를 받은 뒤 가진 골드의 10%를 낸다.
+    final tax = charms.taxFor(_gold);
+    _gold -= tax;
+    _tax[_day] = tax;
     _clearUndo();
     return interest;
   }
 
   /// 오늘 하루 정산(마감)을 이미 했는지. 그러면 앱을 다시 켤 때 하루 정산 화면으로 간다.
   bool get isDaySettled => _day > 0 && _interest.containsKey(_day);
+
+  /// [day]일째 낸 세금(세금 징수관, 없으면 0).
+  int taxOn(int day) => _tax[day] ?? 0;
 
   /// [day]일째 받은 이자(없으면 0).
   int interestOn(int day) => _interest[day] ?? 0;
@@ -998,6 +1036,14 @@ class ForgeSession {
   /// 부적을 빈 칸에 끼운다. 칸이 다 찼거나 이미 가진 부적이면 false.
   bool addCharm(Charm charm) {
     final ok = charms.add(charm);
+    if (ok) _afterCharmsChanged();
+    return ok;
+  }
+
+  /// 하드 모드 제약을 하나 받는다(17단계). 게이지 같은 미리 반영한 값을 다시 맞춘다.
+  /// 이미 가진 제약이면 false.
+  bool addCurse(Curse curse) {
+    final ok = charms.addCurse(curse);
     if (ok) _afterCharmsChanged();
     return ok;
   }
@@ -1026,6 +1072,9 @@ class ForgeSession {
   void _applyTimingCharms() {
     final factor = charms.perfectWidthFactor;
     var zones = factor == 1 ? _baseZones : _baseZones.withPerfectScaled(factor);
+    // 미끄러운 손잡이(하드 모드 제약): 빗나감을 넓히고 안쪽을 고르게 좁힌다.
+    final missFactor = charms.missWidthFactor;
+    if (missFactor != 1) zones = zones.withMissScaled(missFactor);
     // 수습생의 메모: 좋음 구역을 넓힌다(넓어진 만큼 빗나감이 준다).
     final goodFactor = charms.goodWidthFactor;
     if (goodFactor != 1) zones = zones.withGoodScaled(goodFactor);
@@ -1036,7 +1085,10 @@ class ForgeSession {
     // 풀무: 열기 게이지가 실패 한 번 덜 해도 찬다.
     engine.heatStreakReduce = charms.heatStreakReduce;
     // 상한을 없앤다는 것은 사실상 아주 큰 수로 둔다는 뜻이다.
-    timing.comboCap = charms.comboUncapped ? 1 << 20 : _baseComboCap;
+    // 끊긴 흐름(하드 모드 제약)은 연속 보너스를 0으로 막는다(대장장이의 혼보다 우선).
+    timing.comboCap = charms.comboDisabled
+        ? 0
+        : (charms.comboUncapped ? 1 << 20 : _baseComboCap);
   }
 }
 

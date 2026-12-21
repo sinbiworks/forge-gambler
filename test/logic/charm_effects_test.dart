@@ -79,8 +79,16 @@ void main() {
       final locked = catalog.charms.where((c) => !c.startsUnlocked).toList();
       expect(locked, hasLength(25));
       // 새 효과 21종이 데이터 어딘가에서 한 번 이상 쓰인다.
+      // 17단계 제약 전용 효과 9종은 curses.json에서 쓴다(test/logic/hard_mode_test.dart).
+      final curses = CharmCatalog.fromJson(
+        const {'charms': []},
+        jsonDecode(File('assets/data/curses.json').readAsStringSync())
+            as Map<String, dynamic>,
+      ).curses;
       final used = {
         for (final c in catalog.charms)
+          for (final e in c.effects) e.type,
+        for (final c in curses)
           for (final e in c.effects) e.type,
       };
       expect(used, containsAll(CharmEffectType.values));

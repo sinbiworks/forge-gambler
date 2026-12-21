@@ -176,6 +176,14 @@ class _DayRecords extends StatelessWidget {
               Palette.glowGold,
               key: const ValueKey('day-interest'),
             ),
+          // 세금 징수관(하드 모드 제약): 하루 정산 때 낸 세금.
+          if (session.taxOn(day) > 0)
+            _line(
+              '세금 징수관',
+              _signed(-session.taxOn(day)),
+              Palette.destroy,
+              key: const ValueKey('day-tax'),
+            ),
           // 평판: 오늘 잃은 하트와 남은 하트.
           _line(
             '평판',

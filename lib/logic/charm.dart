@@ -163,6 +163,38 @@ enum CharmEffectType {
 
   /// 매일 첫 시도는 반드시 성공(별똥별).
   dailyFirstGuarantee,
+
+  // ───── 17단계 하드 모드 제약(대가)이 쓰는 효과 9종 ─────
+  // 제약은 부적과 같은 효과 목록으로 만든다(assets/data/curses.json). 대부분은 위의
+  // 부적 효과에 음수 값을 넣으면 되고(무딘 정 = perfectWidth -15), 반대 효과가 없는 것만
+  // 새 종류를 더했다.
+
+  /// 빗나감 구간을 percent% 넓힌다. 넓어진 만큼 안쪽 구간이 고르게 좁아진다(미끄러운 손잡이).
+  missWidth,
+
+  /// 팁을 percent%만큼 바꾼다(짠 손님: -20).
+  tipPercent,
+
+  /// 하루 정산 때 가진 골드의 percent%를 낸다(세금 징수관).
+  dailyTax,
+
+  /// 파괴로 주문이 끝날 때 위약금을 factor배로(피의 계약: 2).
+  destroyPenaltyFactor,
+
+  /// 퍼펙트 연속 보너스가 없어진다(끊긴 흐름).
+  comboDisabled,
+
+  /// 유지 확률에서 points%p를 하락으로 옮긴다(헐거운 집게).
+  keepToDown,
+
+  /// 매일 첫 시도 성공 확률을 bonus%p 바꾼다(덜 마른 장작: -10).
+  dailyFirstBonus,
+
+  /// 부적 칸 count칸이 잠긴다(깨진 슬롯).
+  lockSlot,
+
+  /// 보통 손님 목표 단계 +levels(+10을 넘지 않음, 가혹한 주문).
+  targetUp,
 }
 
 /// 부적 효과 하나: 종류와 숫자 값들.
@@ -349,6 +381,66 @@ class Charm {
   String toString() => '$name(${rarity.label})';
 }
 
+// ───────────────────────── 하드 모드 제약(17단계) ─────────────────────────
+
+/// 제약의 무게. 하드 모드에서 부적을 살 때 그 부적 등급에 맞는 무게의 제약이 붙는다
+/// (일반 → 가벼움, 희귀 → 중간, 에픽 → 무거움, 전설 → 아주 무거움. docs/CHARMS.md 4절).
+enum CurseWeight {
+  light('가벼운'),
+  medium('중간'),
+  heavy('무거운'),
+  severe('아주 무거운');
+
+  const CurseWeight(this.label);
+
+  final String label;
+
+  /// [rarity] 부적에 붙는 무게. 등급 순서와 무게 순서가 같다.
+  static CurseWeight forRarity(CharmRarity rarity) => values[rarity.index];
+
+  static CurseWeight parse(String raw) => values.firstWhere(
+    (w) => w.name == raw,
+    orElse: () => throw FormatException('모르는 제약 무게예요: $raw'),
+  );
+}
+
+/// 하드 모드 제약(대가) 하나. 부적처럼 효과 목록으로 정의하고, 부적 칸 옆 따로 쌓인다.
+/// 부적 계산이 부적과 제약의 효과를 함께 더하므로 새 계산 코드가 거의 필요 없다.
+class Curse {
+  const Curse({
+    required this.id,
+    required this.name,
+    required this.glyph,
+    required this.weight,
+    required this.text,
+    required this.effects,
+  });
+
+  factory Curse.fromJson(Map<String, dynamic> json) => Curse(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    glyph: json['glyph'] as String,
+    weight: CurseWeight.parse(json['weight'] as String),
+    text: json['text'] as String,
+    effects: [
+      for (final e in json['effects'] as List<dynamic>)
+        CharmEffect.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  final String id;
+  final String name;
+
+  /// 영업 화면 하트 줄 옆 작은 표시에 쓰는 한 글자.
+  final String glyph;
+  final CurseWeight weight;
+  final String text;
+  final List<CharmEffect> effects;
+
+  @override
+  String toString() => '$name(${weight.label})';
+}
+
 /// 부적 강화(1.5배) 때 값 하나를 바꾸는 방법.
 enum EmpowerRule {
   /// 늘 1.5배(성공 +5%p → +8%p, 판당 1번 → 2번).
@@ -377,23 +469,46 @@ enum EmpowerRule {
 
 /// 부적 목록 전체(charms.json).
 class CharmCatalog {
-  CharmCatalog({required List<Charm> charms, this.slots = 5})
-    : charms = List.unmodifiable(charms) {
+  CharmCatalog({
+    required List<Charm> charms,
+    this.slots = 5,
+    List<Curse> curses = const [],
+  }) : charms = List.unmodifiable(charms),
+       curses = List.unmodifiable(curses) {
     final ids = <String>{};
     for (final c in charms) {
       if (!ids.add(c.id)) throw FormatException('부적 id가 겹쳐요: ${c.id}');
     }
   }
 
-  factory CharmCatalog.fromJson(Map<String, dynamic> json) => CharmCatalog(
+  /// [json]은 charms.json, [cursesJson]은 curses.json(없으면 제약 없음).
+  factory CharmCatalog.fromJson(
+    Map<String, dynamic> json, [
+    Map<String, dynamic>? cursesJson,
+  ]) => CharmCatalog(
     slots: (json['slots'] as int?) ?? 5,
     charms: [
       for (final c in json['charms'] as List<dynamic>)
         Charm.fromJson(c as Map<String, dynamic>),
     ],
+    curses: [
+      for (final c in (cursesJson?['curses'] as List<dynamic>? ?? const []))
+        Curse.fromJson(c as Map<String, dynamic>),
+    ],
   );
 
   final List<Charm> charms;
+
+  /// 하드 모드 제약 목록(curses.json, 17단계).
+  final List<Curse> curses;
+
+  /// id로 제약 찾기. 없으면 null.
+  Curse? curseById(String id) {
+    for (final c in curses) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
 
   /// 부적 슬롯 수(기획안: 5칸으로 시작).
   final int slots;
@@ -452,6 +567,9 @@ class CharmLoadout {
 
   final List<Charm> _charms = [];
 
+  /// 하드 모드에서 부적을 사며 받은 제약(17단계). 팔아도 남고 판이 끝날 때까지 간다.
+  final List<Curse> _curses = [];
+
   // 쓴 횟수 기록
   int _catPawDay = 0; // 고양이 발바닥을 마지막으로 쓴 날
   int _catPawUsedToday = 0;
@@ -468,7 +586,25 @@ class CharmLoadout {
   /// 지금 끼운 부적(왼쪽 칸부터).
   List<Charm> get charms => List.unmodifiable(_charms);
 
-  bool get isFull => _charms.length >= slots;
+  bool get isFull => _charms.length >= openSlots;
+
+  /// 지금 쓸 수 있는 칸 수: 칸 수 - 깨진 슬롯으로 잠긴 칸(최소 1칸).
+  int get openSlots => max(1, slots - lockedSlots);
+
+  /// 깨진 슬롯 같은 제약으로 잠긴 칸 수.
+  int get lockedSlots => _sum(CharmEffectType.lockSlot, 'count', 1);
+
+  /// 받은 제약(받은 순서).
+  List<Curse> get curses => List.unmodifiable(_curses);
+
+  bool hasCurse(String id) => _curses.any((c) => c.id == id);
+
+  /// 제약을 하나 더한다. 이미 가진 제약이면 false.
+  bool addCurse(Curse curse) {
+    if (hasCurse(curse.id)) return false;
+    _curses.add(curse);
+    return true;
+  }
 
   bool has(String id) => _charms.any((c) => c.id == id);
 
@@ -493,8 +629,11 @@ class CharmLoadout {
     return true;
   }
 
-  Iterable<CharmEffect> _effects(CharmEffectType type) =>
-      _charms.expand((c) => c.effectsOf(type));
+  /// 부적과 제약의 [type] 효과 전부. 제약은 대부분 부적 효과의 음수 값이라 함께 더하면 된다.
+  Iterable<CharmEffect> _effects(CharmEffectType type) => [
+    ..._charms.expand((c) => c.effectsOf(type)),
+    ..._curses.expand((c) => c.effects.where((e) => e.type == type)),
+  ];
 
   bool _hasEffect(CharmEffectType type) => _effects(type).isNotEmpty;
 
@@ -535,8 +674,23 @@ class CharmLoadout {
   }
 
   /// 상점 할인(%). 상인의 저울: 20. 90%를 넘게 깎지는 않는다.
+  /// 바가지 상인(제약) 같은 음수는 값을 올린다(-20 → 20% 비싸짐).
   int get shopDiscountPercent =>
-      _sum(CharmEffectType.shopDiscount, 'percent').clamp(0, 90);
+      _sum(CharmEffectType.shopDiscount, 'percent').clamp(-100, 90);
+
+  /// 세금 징수관: 하루 정산 때 [gold]에서 내는 골드. 없으면 0.
+  int taxFor(int gold) =>
+      gold * _sum(CharmEffectType.dailyTax, 'percent').clamp(0, 100) ~/ 100;
+
+  /// 빗나감 구간 배율(미끄러운 손잡이: 1.2). 제약이 없으면 1.0.
+  double get missWidthFactor =>
+      1 + _sum(CharmEffectType.missWidth, 'percent') / 100;
+
+  /// 퍼펙트 연속 보너스가 없어졌는지(끊긴 흐름).
+  bool get comboDisabled => _hasEffect(CharmEffectType.comboDisabled);
+
+  /// 가혹한 주문: 보통 손님 목표에 더할 단계.
+  int get targetUp => _sum(CharmEffectType.targetUp, 'levels', 1);
 
   /// 빗나감을 보통으로 바꾸는지(굵은 장갑).
   bool get missToNormal => _hasEffect(CharmEffectType.missToNormal);
@@ -603,7 +757,9 @@ class CharmLoadout {
     for (final e in _effects(CharmEffectType.gaugeSlow)) {
       percent += e.intParam('percent');
     }
-    if (percent <= 0) return 1;
+    if (percent == 0) return 1;
+    // 성급한 게이지(제약, -15): 속도 1.15배 → 시간은 1/1.15배.
+    if (percent < 0) return 100 / (100 - percent);
     return 100 / max(10, 100 - percent);
   }
 
@@ -664,13 +820,20 @@ class CharmLoadout {
 
   /// [level]에서 시도할 때 부적이 더하는 성공 보정의 합(%p):
   /// 식은 물통 + 주사위 + 붉은 달 + 기름 먹인 숫돌 + 행운의 편자 + 흑철 모루.
-  int successBonus(int level) =>
+  /// [day]는 오늘(덜 마른 장작의 '매일 첫 시도'를 가린다. 0이면 보지 않는다).
+  int successBonus(int level, {int day = 0}) =>
       coolBonus +
       (dice ?? 0) +
       highTargetBonus(level + 1).$1 +
       firstHitBonus +
       afterHoldBonus +
-      _sum(CharmEffectType.successFlat, 'bonus');
+      _sum(CharmEffectType.successFlat, 'bonus') +
+      dailyFirstBonus(day);
+
+  /// 덜 마른 장작: [day]의 첫 시도면 붙는 보정(%p, 음수). 아니면 0.
+  int dailyFirstBonus(int day) => day > 0 && _lastAttemptDay != day
+      ? _sum(CharmEffectType.dailyFirstBonus, 'bonus')
+      : 0;
 
   /// 보정이 다 들어간 확률을 부적 규칙으로 한 번 더 바꾼다(엔진의 adjust 자리).
   ///
@@ -686,7 +849,11 @@ class CharmLoadout {
     int maxLevel = 10,
   }) {
     final target = level + 1;
-    var result = odds.withDownToKeep(
+    // 헐거운 집게(제약): 유지에서 하락으로 먼저 옮기고, 그다음 부적 보호를 적용한다.
+    var result = odds.withKeepToDown(
+      _sum(CharmEffectType.keepToDown, 'points'),
+    );
+    result = result.withDownToKeep(
       _sum(CharmEffectType.downToHoldPercent, 'percent', 50),
     );
     for (final e in _effects(CharmEffectType.destroyReduceRange)) {
@@ -809,12 +976,19 @@ class CharmLoadout {
     'shieldArmed': _shieldArmed,
     'lastAttemptDay': _lastAttemptDay,
     'undoUsed': _undoUsed,
+    'curses': [for (final c in _curses) c.id],
   };
 
   /// [toSave]로 저장한 값을 되살린다. [catalog]에 없는 부적 id는 건너뛴다
   /// (나중 버전에서 부적이 빠져도 저장 파일 때문에 앱이 멈추지 않게).
   void loadSave(Map<String, Object?> json, CharmCatalog catalog) {
     _charms.clear();
+    _curses.clear();
+    // 제약을 먼저 되살린다(깨진 슬롯이 있으면 칸 수가 줄어서).
+    for (final id in (json['curses'] as List? ?? const [])) {
+      final curse = catalog.curseById(id as String);
+      if (curse != null) addCurse(curse);
+    }
     for (final raw in (json['charms'] as List? ?? const [])) {
       final m = raw as Map;
       final base = catalog.byId(m['id'] as String);
@@ -941,7 +1115,20 @@ class CharmLoadout {
     for (final e in _effects(CharmEffectType.tipMultiplier)) {
       factor *= e.intParam('factor', 1);
     }
-    return order.tipPerLevel * factor;
+    // 짠 손님(제약): 팁 -20%. 0 아래로는 내려가지 않는다.
+    final percent = _sum(CharmEffectType.tipPercent, 'percent');
+    final tip = order.tipPerLevel * factor;
+    if (percent == 0) return tip;
+    return max(0, (tip * (100 + percent) / 100).round());
+  }
+
+  /// 파괴로 끝난 [order]의 위약금: 보통 위약금 × 피의 계약 배율(제약).
+  int destroyPenaltyFor(Order order) {
+    var factor = 1;
+    for (final e in _effects(CharmEffectType.destroyPenaltyFactor)) {
+      factor *= max(1, e.intParam('factor', 2));
+    }
+    return penaltyFor(order) * factor;
   }
 
   /// 납품할 때마다 더 받는 골드(동전 주머니).

@@ -79,6 +79,15 @@ class TimingZones {
     return TimingZones(perfect: perfect, good: newGood, normal: normal);
   }
 
+  /// 양 끝 빗나감 구역을 [factor]배로 넓힌 새 구역(하드 모드 제약 '미끄러운 손잡이', 17단계).
+  /// 넓어진 만큼 안쪽(퍼펙트·좋음·보통)이 같은 비율로 좁아진다.
+  TimingZones withMissScaled(double factor) {
+    final inner = 1.0 - 2 * miss; // 지금 안쪽 전체 폭
+    if (inner <= 0) return this;
+    final newMiss = (miss * factor).clamp(0.0, 0.49);
+    return scaled((1.0 - 2 * newMiss) / inner);
+  }
+
   /// 게이지 위치 [position](0=왼쪽 끝, 1=오른쪽 끝)의 판정.
   ///
   /// 가운데(0.5)에서 얼마나 떨어졌는지만 본다. 경계에 딱 걸리면 더 좋은 판정을 준다

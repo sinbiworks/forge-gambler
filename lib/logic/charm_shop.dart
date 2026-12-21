@@ -11,6 +11,8 @@
 // 상점([CharmShop])은 규칙과 영업 상태([ForgeSession])를 이어 주는 일만 한다:
 // 골드가 되는지, 칸이 남는지, 망치질 밑천이 남는지 확인하고 골드를 옮긴다.
 
+import 'dart:math';
+
 import 'charm.dart';
 import 'forge_session.dart';
 
@@ -46,6 +48,9 @@ abstract class ShopRules {
 
   /// 산 값이 [paid]골드인 부적을 팔 때 돌려받는 골드.
   int sellPriceFor(int paid) => paid ~/ 2;
+
+  /// 부적을 살 때 제약(대가)이 붙는지. 하드 모드만 true(17단계).
+  bool get cursesOnBuy => false;
 }
 
 /// 일반 모드 상점: 해금한 부적 전부를 고정 목록으로 진열하고(등급 순서),
@@ -79,6 +84,15 @@ class NormalShopRules extends ShopRules {
   }
 }
 
+/// 하드 모드 상점(17단계): 진열·값·팔기는 일반 모드와 같고, 부적을 살 때마다 제약 하나가 붙는다.
+/// 어떤 제약이 붙을지는 [CharmShop.curseOffer]가 카드마다 미리 정해 보여 준다.
+class HardShopRules extends NormalShopRules {
+  const HardShopRules();
+
+  @override
+  bool get cursesOnBuy => true;
+}
+
 /// 사기를 눌렀을 때의 결과.
 enum BuyResult {
   bought(''),
@@ -86,6 +100,7 @@ enum BuyResult {
   notEnoughGold('골드가 모자라요'),
   needReserve('망치질할 돈은 남겨야 해요'),
   slotsFull('칸이 꽉 찼어요. 내 부적을 눌러 팔면 칸이 비어요'),
+  brokenSlot('깨진 슬롯이 칸 하나를 잠가요. 칸이 두 개 비어 있어야 살 수 있어요'),
   notInStock('지금 상점에 없는 부적이에요'),
   noSession('아직 영업을 시작하지 않았어요');
 
@@ -100,10 +115,76 @@ enum BuyResult {
 /// 산 값을 부적마다 기억해 두었다가, 팔 때 그 값의 절반을 돌려준다.
 /// (값이 바뀌는 부적·제약이 생겨도 '산 값의 절반'이 지켜지게.)
 class CharmShop {
-  CharmShop({required this.catalog, this.rules = const NormalShopRules()});
+  CharmShop({
+    required this.catalog,
+    this.rules = const NormalShopRules(),
+    Random? random,
+  }) : _random = random ?? Random();
 
   final CharmCatalog catalog;
   final ShopRules rules;
+  final Random _random;
+
+  // ───────────────────────── 하드 모드 제약 진열(17단계) ─────────────────────────
+  //
+  // 카드마다 붙을 제약을 미리 정해 두고, 같은 날 상점에 있는 동안은 바꾸지 않는다
+  // (나갔다 와도 같은 날이면 그대로라, 껐다 켜서 다시 뽑을 수 없다).
+  // 다른 카드의 부적을 사서 그 제약을 이미 받게 되면, 그 카드만 새로 뽑는다.
+
+  int _curseDay = 0;
+  final Map<String, String?> _curseOffers = {}; // 부적 id → 제약 id(없으면 대가 없음)
+
+  /// 저장용: 제약을 정한 날과 카드별 제약.
+  Map<String, Object?> curseOffersToSave() => {
+    'day': _curseDay,
+    'offers': Map.of(_curseOffers),
+  };
+
+  /// 저장해 둔 카드별 제약을 되살린다.
+  void restoreCurseOffers(Map<String, Object?>? json) {
+    if (json == null) return;
+    _curseDay = (json['day'] as num?)?.toInt() ?? 0;
+    _curseOffers
+      ..clear()
+      ..addAll({
+        for (final e in ((json['offers'] as Map?) ?? const {}).entries)
+          e.key as String: e.value as String?,
+      });
+  }
+
+  /// [charm]을 [day]일째에 사면 붙는 제약. 하드 모드가 아니거나, 남은 제약이 없으면 null.
+  ///
+  /// 부적 등급에 맞는 무게에서 무작위로 고르고, 그 무게의 제약을 이미 다 받았으면
+  /// 한 단계 가벼운 무게에서 고른다(전부 받았으면 대가 없이 산다). docs/CHARMS.md 4절.
+  Curse? curseOffer(ForgeSession? session, Charm charm, {int day = 1}) {
+    if (!rules.cursesOnBuy || catalog.curses.isEmpty) return null;
+    if (day != _curseDay) {
+      _curseDay = day;
+      _curseOffers.clear();
+    }
+    final owned = session?.charms;
+    if (_curseOffers.containsKey(charm.id)) {
+      final id = _curseOffers[charm.id];
+      if (id == null) return null; // 정할 때 남은 제약이 없었다(대가 없음).
+      final curse = catalog.curseById(id);
+      // 아직 받지 않은 제약이면 그대로 보여 준다. 이미 받았으면 아래에서 새로 뽑는다.
+      if (curse != null && (owned == null || !owned.hasCurse(id))) return curse;
+    }
+    final picked = _pickCurse(charm.rarity, owned);
+    _curseOffers[charm.id] = picked?.id;
+    return picked;
+  }
+
+  Curse? _pickCurse(CharmRarity rarity, CharmLoadout? owned) {
+    for (var w = CurseWeight.forRarity(rarity).index; w >= 0; w--) {
+      final pool = catalog.curses
+          .where((c) => c.weight.index == w)
+          .where((c) => owned == null || !owned.hasCurse(c.id))
+          .toList();
+      if (pool.isNotEmpty) return pool[_random.nextInt(pool.length)];
+    }
+    return null;
+  }
 
   /// 해금한 부적 id. null이면 처음부터 열린 부적([CharmCatalog.startingUnlocked]).
   /// 명성 상점(16단계)이 해금 목록을 넘겨준다.
@@ -140,7 +221,8 @@ class CharmShop {
   int priceOf(Charm charm, [ForgeSession? session]) {
     final base = rules.priceOf(charm);
     final discount = session?.charms.shopDiscountPercent ?? 0;
-    if (discount <= 0) return base;
+    // 할인이 음수면 바가지 상인(하드 모드 제약)이라 값이 오른다.
+    if (discount == 0) return base;
     return (base * (100 - discount) / 100).round();
   }
 
@@ -166,6 +248,18 @@ class CharmShop {
         rules.fullSlotPolicy == FullSlotPolicy.sellFirst) {
       return BuyResult.slotsFull;
     }
+    // 깨진 슬롯: 사는 순간 칸 하나가 잠기므로, 산 부적까지 넣을 자리가 남아야 한다.
+    final curse = curseOffer(session, charm, day: day);
+    if (curse != null) {
+      var lock = 0;
+      for (final e in curse.effects) {
+        if (e.type == CharmEffectType.lockSlot) lock += e.intParam('count', 1);
+      }
+      if (lock > 0 &&
+          session.charms.charms.length + 1 > session.charms.openSlots - lock) {
+        return BuyResult.brokenSlot;
+      }
+    }
     return BuyResult.bought;
   }
 
@@ -188,9 +282,12 @@ class CharmShop {
     }
     // 값은 넣기 전에 정한다(상인의 저울을 사는 순간 자기 값이 깎이지 않게).
     final price = priceOf(charm, s);
+    // 하드 모드: 넣기 전에 붙을 제약을 정해 둔다(넣은 뒤엔 진열이 바뀔 수 있어서).
+    final curse = curseOffer(s, charm, day: day);
     if (!s.addCharm(charm)) return BuyResult.slotsFull;
     s.changeGold(-price);
     _paid[charm.id] = price;
+    if (curse != null) s.addCurse(curse);
     return BuyResult.bought;
   }
 

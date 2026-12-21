@@ -20,8 +20,16 @@ Future<EnhanceTable> loadEnhanceTable([AssetBundle? bundle]) async {
 /// 부적 카드 목록 파일 위치(9단계).
 const String kCharmsAsset = 'assets/data/charms.json';
 
-/// 앱에 들어 있는 부적 목록(JSON)을 읽어 [CharmCatalog]로 만든다.
+/// 하드 모드 제약 목록 파일 위치(17단계).
+const String kCursesAsset = 'assets/data/curses.json';
+
+/// 앱에 들어 있는 부적 목록(JSON)과 하드 모드 제약 목록을 읽어 [CharmCatalog]로 만든다.
 Future<CharmCatalog> loadCharmCatalog([AssetBundle? bundle]) async {
-  final text = await (bundle ?? rootBundle).loadString(kCharmsAsset);
-  return CharmCatalog.fromJson(jsonDecode(text) as Map<String, dynamic>);
+  final b = bundle ?? rootBundle;
+  final text = await b.loadString(kCharmsAsset);
+  final curses = await b.loadString(kCursesAsset);
+  return CharmCatalog.fromJson(
+    jsonDecode(text) as Map<String, dynamic>,
+    jsonDecode(curses) as Map<String, dynamic>,
+  );
 }

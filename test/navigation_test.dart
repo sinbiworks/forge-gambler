@@ -318,14 +318,18 @@ void main() {
     expect(find.byKey(const ValueKey('menu-continue')), findsNothing);
   });
 
-  testWidgets('하드·무한 모드는 아직 잠겨 있다', (tester) async {
+  testWidgets('하드 모드는 열려 있고, 무한 모드는 아직 잠겨 있다', (tester) async {
     await startApp(tester);
     await tapText(tester, '시작하기');
     await tapText(tester, '영업 시작');
 
-    expect(find.text('17단계에서 열려요'), findsOneWidget);
+    // 하드 모드(17단계)는 열렸다. 무한 모드는 18단계에서 연다.
+    expect(find.text('17단계에서 열려요'), findsNothing);
     expect(find.text('18단계에서 열려요'), findsOneWidget);
-    await tapText(tester, '하드 모드');
+    expect(find.text('5일 영업 · 부적마다 대가가 붙어요'), findsOneWidget);
+    await tapText(tester, '무한 모드');
     expect(find.byType(ForgeScreen), findsNothing);
+    await tapText(tester, '하드 모드');
+    expect(find.byType(ForgeScreen), findsOneWidget);
   });
 }

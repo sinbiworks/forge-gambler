@@ -6,14 +6,16 @@ import '../../logic/run_state.dart';
 import '../../nav/routes.dart';
 import '../../save/auto_save.dart';
 import '../charm_badge.dart';
+import '../curse_badge.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
 /// 6. 부적 상점. 하루 정산 뒤에 들러 골드로 부적을 사고판다(10단계).
 ///
 /// 일반 모드 규칙(docs/CHARMS.md 1절):
-/// - 해금한 부적 전부를 등급별 탭(일반 · 희귀 · 전설)에 고정 목록으로 진열한다.
-/// - 값은 일반 30 · 희귀 60 · 전설 120골드. 같은 부적은 두 장 가질 수 없다.
+/// - 해금한 부적 전부를 등급별 탭(일반 · 희귀 · 에픽 · 전설)에 고정 목록으로 진열한다.
+/// - 값은 일반 30 · 희귀 60 · 에픽 100 · 전설 150골드. 같은 부적은 두 장 가질 수 없다.
+/// - 하드 모드(17단계): 카드마다 살 때 붙는 제약(대가)이 보이고, 사면 판 끝까지 남는다.
 /// - 칸(5칸)이 꽉 차면 살 수 없다. 위쪽 '내 부적' 칸을 눌러 산 값의 절반에 팔아 비운다.
 /// - 사고 나서도 가장 싼 망치질 한 번 값은 남아야 한다(다음 날 영업을 못 하면 판이 끝나서).
 /// 실제 규칙 계산은 logic/charm_shop.dart가 하고, 이 화면은 보여 주고 누른 것을 전한다.
@@ -47,10 +49,13 @@ class _ShopScreenState extends State<ShopScreen> {
     final shop = run.shop;
     if (shop == null) return;
     final price = run.priceOf(charm);
+    final curse = run.curseFor(charm); // 하드 모드: 사면 붙는 제약
     final result = run.buyCharm(charm);
     setState(() {
       if (result == BuyResult.bought) {
-        _notice = '${withObject(charm.name)} 샀어요 (-$price골드)';
+        _notice = curse == null
+            ? '${withObject(charm.name)} 샀어요 (-$price골드)'
+            : '${withObject(charm.name)} 샀어요 (-$price골드) · 대가: ${curse.name}';
         _noticeIsError = false;
       } else {
         _notice = result.message;
@@ -110,11 +115,16 @@ class _ShopScreenState extends State<ShopScreen> {
     final stock = run.shopStock();
     final owned = session?.charms.charms ?? const <Charm>[];
     final slots = session?.charms.slots ?? 5;
+    final openSlots = session?.charms.openSlots ?? slots; // 깨진 슬롯이면 줄어든다
+    final curses = session?.charms.curses ?? const <Curse>[];
+    final hard = shop?.rules.cursesOnBuy ?? false;
     final inTab = stock.where((c) => c.rarity == _tab).toList();
 
-    final defaultNotice = owned.length >= slots
+    final defaultNotice = owned.length >= openSlots
         ? '칸이 꽉 찼어요. 내 부적을 눌러 팔면 칸이 비어요'
-        : '해금한 부적 ${stock.length}종 · 일반 30 · 희귀 60 · 전설 120골드';
+        : hard
+        ? '하드 모드: 부적을 사면 카드에 적힌 대가가 붙어요'
+        : '해금한 부적 ${stock.length}종 · 일반 30 · 희귀 60 · 에픽 100 · 전설 150골드';
 
     return GamePage(
       title: '부적 상점',
@@ -141,13 +151,45 @@ class _ShopScreenState extends State<ShopScreen> {
               GestureDetector(
                 key: ValueKey('owned-$i'),
                 onTap: i < owned.length ? () => _sell(i) : null,
-                child: CharmBadge(
-                  charm: i < owned.length ? owned[i] : null,
-                  size: 50,
-                ),
+                child: i >= openSlots
+                    // 깨진 슬롯(제약)으로 잠긴 칸.
+                    ? Container(
+                        key: ValueKey('locked-slot-$i'),
+                        width: 50,
+                        height: 50,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Palette.stoneDark,
+                          border: Border.all(color: Palette.destroy, width: 2),
+                        ),
+                        child: const Text(
+                          '✕',
+                          style: TextStyle(
+                            fontSize: 22,
+                            color: Palette.destroy,
+                          ),
+                        ),
+                      )
+                    : CharmBadge(
+                        charm: i < owned.length ? owned[i] : null,
+                        size: 50,
+                      ),
               ),
           ],
         ),
+        if (curses.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text(
+                '받은 제약',
+                style: TextStyle(fontSize: 13, color: Palette.textDim),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: CurseStrip(curses: curses, size: 20)),
+            ],
+          ),
+        ],
         const SizedBox(height: 4),
         const Text(
           '가진 부적을 누르면 산 값의 절반에 팔 수 있어요',
@@ -200,6 +242,7 @@ class _ShopScreenState extends State<ShopScreen> {
               price: run.priceOf(charm),
               owned: session?.charms.has(charm.id) ?? false,
               affordable: run.gold >= run.priceOf(charm),
+              curse: hard ? run.curseFor(charm) : null,
               onBuy: () => _buy(charm),
             ),
         const SizedBox(height: 16),
@@ -282,6 +325,7 @@ class _OfferCard extends StatelessWidget {
     required this.owned,
     required this.affordable,
     required this.onBuy,
+    this.curse,
   });
 
   final Charm charm;
@@ -289,6 +333,9 @@ class _OfferCard extends StatelessWidget {
   final bool owned;
   final bool affordable;
   final VoidCallback onBuy;
+
+  /// 하드 모드에서 이 부적을 사면 붙는 제약. 일반 모드는 null.
+  final Curse? curse;
 
   @override
   Widget build(BuildContext context) {
@@ -324,6 +371,26 @@ class _OfferCard extends StatelessWidget {
                     charm.text,
                     style: const TextStyle(fontSize: 12, color: Palette.text),
                   ),
+                  // 하드 모드: 사면 붙는 대가(제약)를 미리 보여 준다.
+                  if (curse != null && !owned) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      key: ValueKey('curse-${charm.id}'),
+                      children: [
+                        CurseMark(curse: curse!, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '대가: ${curse!.name} (${curse!.text})',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorForCurseWeight(curse!.weight),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
