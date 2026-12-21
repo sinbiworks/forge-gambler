@@ -1,0 +1,64 @@
+# main 브랜치에 코드가 올라갈 때마다 웹 버전을 빌드해서 GitHub Pages에 올린다.
+# PC 브라우저에서 설치 없이 아래 주소로 항상 최신 버전을 해 볼 수 있다.
+#   https://sinbiworks.github.io/forge-gambler/
+#
+# 안드로이드 APK 빌드(android-apk.yml)와 따로 돈다. 코드 검사와 테스트는 그쪽이 하고,
+# 여기서는 웹 빌드와 배포만 한다(웹 주소가 빨리 갱신되게).
+# 웹에서는 광고가 없고(광고 플러그인이 웹을 지원하지 않음), 저장은 브라우저 저장 공간에 한다.
+name: Web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  # Actions 탭에서 손으로 다시 돌릴 수도 있게 한다.
+  workflow_dispatch:
+
+# Pages에 올리려면 이 권한들이 필요하다(코드는 읽기만 한다).
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 짧은 시간에 여러 번 푸시하면 이전 배포는 취소하고 마지막 것만 올린다.
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v5
+
+      # APK 빌드와 같은 Flutter 버전으로 맞춘다.
+      - name: Flutter 설치
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: 패키지 받기
+        run: flutter pub get
+
+      # 주소가 github.io/forge-gambler/ 아래라서 base-href를 레포 이름으로 맞춘다.
+      - name: 웹 빌드
+        run: flutter build web --release --base-href /forge-gambler/
+
+      - name: Pages용 파일 묶기
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: GitHub Pages에 올리기
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -25,6 +25,7 @@ import '../logic/enhance_table.dart';
 import '../logic/run_state.dart';
 import '../meta/profile.dart';
 import '../settings/app_settings.dart';
+import 'platform_save_store.dart';
 import 'save_store.dart';
 
 /// 홈 화면 [이어하기] 버튼에 보여 줄 저장된 판 요약.
@@ -51,8 +52,9 @@ class AutoSave {
   AutoSave._(this._store);
 
   /// 앱 전체가 함께 쓰는 자동 저장 하나. 테스트 안에서는 메모리 저장소를 쓴다.
+  /// 앱은 파일, 웹(PC 브라우저)은 브라우저 저장 공간에 쓴다(platform_save_store.dart).
   static final AutoSave instance = AutoSave._(
-    _inTest ? MemorySaveStore() : FileSaveStore(),
+    _inTest ? MemorySaveStore() : createPlatformSaveStore(),
   );
 
   /// flutter test 안에서 돌고 있는지(테스트 기계에는 앱 저장 폴더가 없다).

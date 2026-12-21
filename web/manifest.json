@@ -1,11 +1,11 @@
 {
-    "name": "hello_world",
-    "short_name": "hello_world",
+    "name": "대장간 도박사",
+    "short_name": "대장간 도박사",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B1026",
+    "theme_color": "#0B1026",
+    "description": "강화 도박 대장간 운영 게임",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
