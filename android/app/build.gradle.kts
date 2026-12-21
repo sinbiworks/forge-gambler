@@ -70,6 +70,11 @@ android {
 
     buildTypes {
         release {
+            // R8이 지우면 안 되는 클래스 목록(켜자마자 꺼지는 문제 방지). 파일 안 설명 참고.
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasUploadKey) {
                 signingConfig = signingConfigs.getByName("upload")
             } else {
