@@ -6,6 +6,8 @@
 // - 3일차: 손님 3명, 기사 등장. 영업이 끝나면 떠돌이 상인 이벤트.
 // - 4일차: 손님 3명, 기사(와 해금된 특수 손님) 비중이 오른다.
 // - 5일차: 손님 2명 뒤에 왕실 주문(12단계).
+// - 날마다 하루 정산 때 대장간 임대료를 낸다: 30 → 50 → 80 → 120 → 170골드(19단계).
+//   못 내면 판 실패. 하드 모드도 같고, 무한 모드는 5일째부터 하루 50골드씩 오른다.
 //
 // 순수 Dart 코드라 Flutter 없이 테스트할 수 있다. 숫자를 바꾸고 싶으면 이 파일의
 // [RunPlan.standard]만 고치면 된다(밸런스 조정은 24단계).
@@ -25,6 +27,7 @@ class DayPlan {
     this.merchantAfter = false,
     this.targetUp = 0,
     this.penaltyPercent = 0,
+    this.rent = 0,
   });
 
   /// 며칠째인지(1일부터).
@@ -50,6 +53,10 @@ class DayPlan {
 
   /// 보통 손님 위약금에 더하는 %(무한 모드 난이도, 18단계).
   final int penaltyPercent;
+
+  /// 그날 하루 정산 때 내는 대장간 임대료(19단계). 0이면 내지 않는다.
+  /// 못 내면 대장간에서 쫓겨나 판이 실패로 끝난다.
+  final int rent;
 
   /// 왕실 주문까지 넣은, 그날 오는 손님 전부의 수.
   int get totalCustomers => customers + (royalOrder ? 1 : 0);
@@ -98,18 +105,21 @@ class RunPlan {
     plans: [
       DayPlan(
         day: 1,
+        rent: 30,
         customers: 3,
         weights: _earlyWeights,
         intro: '동네 주민과 모험가가 찾아와요',
       ),
       DayPlan(
         day: 2,
+        rent: 50,
         customers: 3,
         weights: _earlyWeights,
         intro: '소문을 듣고 손님이 이어져요',
       ),
       DayPlan(
         day: 3,
+        rent: 80,
         customers: 3,
         weights: _day3Weights,
         intro: '기사가 찾아오기 시작했어요',
@@ -117,12 +127,14 @@ class RunPlan {
       ),
       DayPlan(
         day: 4,
+        rent: 120,
         customers: 3,
         weights: _lateWeights,
         intro: '어려운 주문이 늘어나요',
       ),
       DayPlan(
         day: 5,
+        rent: 170,
         customers: 2,
         weights: _lateWeights,
         intro: '마지막 날, 손님 2명 뒤에 왕실 주문이 와요',
@@ -148,6 +160,13 @@ class RunPlan {
   static int endlessPenaltyPercent(int day) =>
       day < 5 ? 0 : min(200, (day - 4) * 10);
 
+  /// 무한 모드 [day]일째 임대료(19단계): 1~4일째는 5일 판과 같고(30·50·80·120),
+  /// 5일째 170부터 하루 50골드씩 오른다(6일째 220, 7일째 270 …). 24단계에서 다시 본다.
+  static int endlessRent(int day) {
+    if (day < 5) return standard.dayPlan(day).rent;
+    return 170 + (day - 5) * 50;
+  }
+
   /// [day]일째 구성. 판이 끝난 뒤(또는 무한 모드에서 목록을 넘어가면) 마지막 날 구성을 쓴다.
   DayPlan dayPlan(int day) {
     if (day < 1) return plans.first;
@@ -164,6 +183,7 @@ class RunPlan {
         intro: up > 0 ? '손님 목표 +$up · 위약금 +$penalty%' : '위약금이 $penalty% 올랐어요',
         targetUp: up,
         penaltyPercent: penalty,
+        rent: endlessRent(day),
       );
     }
     // 마지막 구성을 되풀이하되, 날짜만 맞춘다.
@@ -174,6 +194,7 @@ class RunPlan {
       intro: last.intro,
       royalOrder: last.royalOrder,
       merchantAfter: false,
+      rent: last.rent,
     );
   }
 

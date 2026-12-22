@@ -19,6 +19,7 @@ import 'dart:math';
 
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
+import 'package:forge_gambler/logic/run_plan.dart';
 
 void main(List<String> args) {
   final options = _parseArgs(args);
@@ -108,6 +109,8 @@ void _printTimingTable(EnhanceTable table, _Options options) {
 // - 무기는 +0~+2로 맡겨진다. 목표에 닿으면 바로 납품(팁 노리지 않음)
 // - 거절, 포기, 부적, 골드 부족은 없음. 평판 하트 3개에서 파괴마다 -1
 // - 왕실 주문 성공이면 판 클리어, 실패하면 판 종료
+// - 19단계: 골드 100으로 시작해 하루 끝마다 임대료(run_plan.dart의 30·50·80·120·170)를 낸다.
+//   못 내면 쫓겨나 판 실패
 
 class _Customer {
   const _Customer(
@@ -136,6 +139,7 @@ void _printRunModel(EnhanceTable table, _Options options) {
   var cleared = 0;
   var bankrupt = 0; // 평판 0으로 폐업
   var royalFailed = 0;
+  var evicted = 0; // 임대료를 못 내 쫓겨남(19단계)
   var totalGold = 0;
   // 명성(16단계 FameRules와 같은 셈): 번 골드 10% + 최고 납품 ×3 + 남은 하트 ×5.
   var fameCleared = 0, fameClosed = 0, fameOther = 0;
@@ -149,11 +153,13 @@ void _printRunModel(EnhanceTable table, _Options options) {
   for (var run = 0; run < options.runs; run++) {
     engine.resetHeat();
     var reputation = 3;
-    var gold = 0;
+    var gold = 0; // 번 골드(순이익). 가진 골드는 시작 골드 100 + gold.
+    const startGold = 100;
     var attempts = 0;
     var closed = false;
     var best = 0; // 가장 높게 납품한 단계
     var clearedThis = false;
+    var evictedThis = false;
 
     for (var day = 1; day <= 5 && !closed; day++) {
       dayReached[day]++;
@@ -214,6 +220,21 @@ void _printRunModel(EnhanceTable table, _Options options) {
           }
         }
       }
+      // 하루 정산: 임대료를 낸다. 모자라면 쫓겨나 판이 실패로 끝난다(19단계).
+      if (!closed) {
+        final rent = RunPlan.standard.dayPlan(day).rent;
+        if (startGold + gold < rent) {
+          evicted++;
+          evictedThis = true;
+          closed = true;
+          if (clearedThis) {
+            cleared--; // 왕실 주문을 넘겼어도 임대료를 못 내면 실패
+            clearedThis = false;
+          }
+        } else {
+          gold -= rent;
+        }
+      }
     }
 
     totalGold += gold;
@@ -224,7 +245,7 @@ void _printRunModel(EnhanceTable table, _Options options) {
         max(0, reputation) * 5; // FameRules.clearBonus는 0
     if (clearedThis) {
       fameCleared += fame;
-    } else if (closed) {
+    } else if (closed && !evictedThis) {
       fameClosed += fame;
     } else {
       fameOther += fame;
@@ -246,6 +267,7 @@ void _printRunModel(EnhanceTable table, _Options options) {
     );
   }
   print('중간 폐업        ${_pct(bankrupt / n)}');
+  print('임대료로 쫓겨남  ${_pct(evicted / n)}   (19단계 매일 임대료)');
   String avg(int sum, int count) =>
       count == 0 ? '-' : (sum / count).toStringAsFixed(0);
   print(

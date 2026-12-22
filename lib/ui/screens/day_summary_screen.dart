@@ -16,6 +16,7 @@ import 'result_screen.dart';
 ///   (3일째는 떠돌이 상인도 찾아온다. 상인을 만나지 않고 넘어가면 상인은 떠난다)
 /// - 마지막 날이면: 결과 화면(왕실 주문을 납품했으면 성공, 못 했으면 실패)
 /// 평판이 줄어든 손님 줄에는 "♥-1"을 붙이고, 아래에 오늘 평판 변화와 남은 하트를 보여 준다.
+/// 19단계: 낸 임대료와 내일 임대료를 보여 주고, 임대료를 못 냈으면 결과 보기만 남는다.
 class DaySummaryScreen extends StatelessWidget {
   const DaySummaryScreen({super.key, required this.run});
 
@@ -50,13 +51,33 @@ class DaySummaryScreen extends StatelessWidget {
             color: Palette.glowGold,
           ),
         ),
+        // 내일 밤 임대료 미리 보기(19단계): 상점에서 골드를 얼마나 쓸지 정하라고.
+        if (!run.isEvicted && (run.rentTomorrow ?? 0) > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '내일 밤 임대료 ${run.rentTomorrow}골드',
+              key: const ValueKey('rent-tomorrow'),
+              style: const TextStyle(fontSize: 14, color: Palette.textDim),
+            ),
+          ),
+        // 임대료를 못 냈으면 쫓겨났다는 말과 결과 보기 버튼만 보여 준다.
+        if (run.isEvicted) ...[
+          const SizedBox(height: 8),
+          const Text(
+            '임대료를 내지 못해 대장간에서 쫓겨났어요',
+            key: ValueKey('evicted'),
+            style: TextStyle(fontSize: 15, color: Palette.destroy),
+          ),
+        ],
         const SizedBox(height: 24),
-        if (run.isLastDay)
+        if (run.isLastDay || run.isEvicted)
           MenuButton(
             label: '결과 보기',
             primary: true,
             onPressed: () {
               // 왕실 주문 결과로 판의 성공·실패를 정한다(평판도 여기서 한 번 반영).
+              // 임대료를 못 냈으면 실패다.
               final outcome = run.finishRun();
               Navigator.pushReplacementNamed(
                 context,
@@ -183,6 +204,21 @@ class _DayRecords extends StatelessWidget {
               _signed(-session.taxOn(day)),
               Palette.destroy,
               key: const ValueKey('day-tax'),
+            ),
+          // 대장간 임대료(19단계): 낸 날은 낸 골드, 못 낸 날은 "못 냄".
+          if (session.rentOn(day) > 0)
+            _line(
+              '대장간 임대료',
+              _signed(-session.rentOn(day)),
+              Palette.destroy,
+              key: const ValueKey('day-rent'),
+            ),
+          if (session.rentUnpaidOn(day) case final int unpaid)
+            _line(
+              '대장간 임대료',
+              '$unpaid 못 냄',
+              Palette.destroy,
+              key: const ValueKey('day-rent-unpaid'),
             ),
           // 평판: 오늘 잃은 하트와 남은 하트.
           _line(

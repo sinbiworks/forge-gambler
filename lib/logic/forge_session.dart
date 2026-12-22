@@ -205,6 +205,13 @@ class ForgeSession {
   /// 하루 정산 때 낸 세금(하드 모드 제약 '세금 징수관'). 날 → 골드.
   final Map<int, int> _tax = {};
 
+  /// 하루 정산 때 낸 대장간 임대료(19단계). 날 → 골드.
+  final Map<int, int> _rent = {};
+
+  /// 하루 정산 때 내지 못한 임대료(19단계). 날 → 내야 했던 골드.
+  /// 한 번이라도 못 내면 대장간에서 쫓겨나 판이 실패로 끝난다.
+  final Map<int, int> _rentUnpaid = {};
+
   int _gold;
 
   /// 평판 하트. 기획안: 판을 하트 3개로 시작하고, 0이 되면 폐업이다.
@@ -939,6 +946,8 @@ class ForgeSession {
     'records': [for (final r in _records) r.toSave()],
     'interest': {for (final e in _interest.entries) '${e.key}': e.value},
     'tax': {for (final e in _tax.entries) '${e.key}': e.value},
+    'rent': {for (final e in _rent.entries) '${e.key}': e.value},
+    'rentUnpaid': {for (final e in _rentUnpaid.entries) '${e.key}': e.value},
     'heat': engine.failStreak,
     'perfectStreak': timing.perfectStreak,
     'charms': charms.toSave(),
@@ -987,6 +996,17 @@ class ForgeSession {
         for (final e in ((json['tax'] as Map?) ?? const {}).entries)
           int.parse(e.key as String): (e.value as num).toInt(),
       });
+    // 임대료(19단계). 이 키가 없는 옛 저장 파일은 낸 임대료가 없는 것으로 읽는다.
+    Map<int, int> days(String k) => {
+      for (final e in ((json[k] as Map?) ?? const {}).entries)
+        int.parse(e.key as String): (e.value as num).toInt(),
+    };
+    _rent
+      ..clear()
+      ..addAll(days('rent'));
+    _rentUnpaid
+      ..clear()
+      ..addAll(days('rentUnpaid'));
     engine.restoreHeat(i('heat'));
     timing.restoreStreak(i('perfectStreak'));
     charms.loadSave(
@@ -1005,7 +1025,12 @@ class ForgeSession {
 
   /// 하루를 마감할 때 한 번 부른다. 비밀 금고 이자를 더하고 그 값을 돌려준다.
   /// 같은 날 두 번 불러도 한 번만 받는다.
-  int settleDay() {
+  ///
+  /// 순서: 비밀 금고 이자 → 세금 징수관 → 대장간 임대료([rent], 19단계).
+  /// 임대료는 판 구성([DayPlan.rent])이 정하고, 판 정보([RunState.closeDay])가 넘겨준다.
+  /// 가진 골드가 임대료보다 적으면 한 푼도 내지 않고 "못 냄"으로 적는다
+  /// (그러면 [evicted]가 true가 되고, 판은 실패로 끝난다).
+  int settleDay({int rent = 0}) {
     if (_day == 0) return 0;
     final done = _interest[_day];
     if (done != null) return done;
@@ -1016,9 +1041,32 @@ class ForgeSession {
     final tax = charms.taxFor(_gold);
     _gold -= tax;
     _tax[_day] = tax;
+    // 대장간 임대료(19단계): 다 낼 수 있을 때만 낸다. 모자라면 쫓겨난다.
+    if (rent > 0) {
+      if (_gold >= rent) {
+        _gold -= rent;
+        _rent[_day] = rent;
+      } else {
+        _rentUnpaid[_day] = rent;
+      }
+    }
     _clearUndo();
     return interest;
   }
+
+  /// [day]일째 낸 임대료(없으면 0).
+  int rentOn(int day) => _rent[day] ?? 0;
+
+  /// [day]일째 내지 못한 임대료(냈거나 임대료가 없던 날이면 null).
+  int? rentUnpaidOn(int day) => _rentUnpaid[day];
+
+  /// 임대료를 한 번이라도 못 내 대장간에서 쫓겨났는지.
+  bool get evicted => _rentUnpaid.isNotEmpty;
+
+  /// 쫓겨난 날(쫓겨나지 않았으면 null).
+  int? get evictedDay => _rentUnpaid.isEmpty
+      ? null
+      : _rentUnpaid.keys.reduce((a, b) => a < b ? a : b);
 
   /// 오늘 하루 정산(마감)을 이미 했는지. 그러면 앱을 다시 켤 때 하루 정산 화면으로 간다.
   bool get isDaySettled => _day > 0 && _interest.containsKey(_day);

@@ -204,7 +204,8 @@ class _ForgeScreenState extends State<ForgeScreen> {
   /// '마감': 오늘 영업을 끝내고 하루 정산 화면으로 바꿔 끼운다.
   void _closeDay() {
     // 비밀 금고 이자 같은 하루 정산을 한 번 한다(같은 날 두 번 불러도 한 번만).
-    _run.session?.settleDay();
+    // 임대료(19단계)도 여기서 낸다.
+    _run.closeDay();
     AutoSave.instance.save(_run); // 다시 켜면 하루 정산 화면으로 온다.
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
@@ -553,6 +554,12 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                   maxHearts: widget.run.maxReputation,
                   curses: _s.charms.curses,
                 ),
+                // 오늘 밤 임대료(19단계). 영업 내내 보이게 둔다(골드 계획을 세우라고).
+                if (widget.run.rentToday > 0)
+                  _RentLine(
+                    rent: widget.run.rentToday,
+                    short: _s.gold < widget.run.rentToday,
+                  ),
                 // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
                 if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
                   _DayIntro(text: _dayIntroText()),
@@ -1033,6 +1040,31 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
 }
 
 /// 그날 소개 한 줄(11단계 판 구성). 첫 손님에게 대답하면 사라진다.
+/// 오늘 밤 낼 임대료 한 줄(19단계). 가진 골드가 모자라면 붉게 그린다.
+class _RentLine extends StatelessWidget {
+  const _RentLine({required this.rent, required this.short});
+
+  final int rent;
+
+  /// 지금 골드로는 임대료를 못 내는지.
+  final bool short;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Text(
+        short ? '오늘 밤 임대료 $rent골드 · 골드가 모자라요' : '오늘 밤 임대료 $rent골드',
+        key: const ValueKey('rent-today'),
+        style: TextStyle(
+          fontSize: 12,
+          color: short ? Palette.destroy : Palette.textDim,
+        ),
+      ),
+    );
+  }
+}
+
 class _DayIntro extends StatelessWidget {
   const _DayIntro({required this.text});
 

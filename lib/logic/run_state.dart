@@ -116,6 +116,34 @@ class RunState {
   /// 폐업했을 때 결과 화면에 보여 줄 까닭.
   static const String closedReason = '평판 하트를 모두 잃어 대장간 문을 닫았어요';
 
+  // ───────────────────────── 매일 임대료(19단계) ─────────────────────────
+  //
+  // 하루 정산 때 대장간 임대료를 낸다. 임대료는 날마다 오른다(run_plan.dart의 [DayPlan.rent]).
+  // 가진 골드가 모자라면 대장간에서 쫓겨나고, 그 판은 실패로 끝난다.
+  // 일반·하드 모드는 30 → 50 → 80 → 120 → 170골드, 무한 모드는 5일째부터 하루 50골드씩 오른다.
+
+  /// 오늘 밤(하루 정산 때) 낼 임대료.
+  int get rentToday => todayPlan.rent;
+
+  /// 내일 밤 낼 임대료. 마지막 날이면 null(다음 날이 없다).
+  int? get rentTomorrow => isLastDay ? null : plan.dayPlan(day + 1).rent;
+
+  /// 오늘 영업을 마감한다: 비밀 금고 이자, 세금, 임대료를 한 번에 정산한다.
+  /// 같은 날 두 번 불러도 한 번만 한다.
+  void closeDay() => session?.settleDay(rent: rentToday);
+
+  /// 임대료를 못 내 대장간에서 쫓겨났는지. 그러면 판이 실패로 끝난다.
+  bool get isEvicted => session?.evicted ?? false;
+
+  /// 쫓겨났을 때 결과 화면에 보여 줄 까닭.
+  String get evictedReason {
+    final s = session;
+    final d = s?.evictedDay;
+    final rent = d == null ? null : s!.rentUnpaidOn(d);
+    if (d == null || rent == null) return '임대료를 내지 못해 대장간에서 쫓겨났어요';
+    return '$d일째 임대료 $rent골드를 내지 못해\n대장간에서 쫓겨났어요';
+  }
+
   /// 오늘이 이 판의 마지막 날인지. 무한 모드는 늘 false.
   bool get isLastDay => mode.days != null && day >= mode.days!;
 
@@ -133,7 +161,10 @@ class RunState {
     if (done != null) return done;
     final record = session?.royalRecord;
     final RunOutcome outcome;
-    if (record == null && isClosed) {
+    if (isEvicted) {
+      // 임대료를 못 냈으면 왕실 주문을 넘겼어도 실패다(19단계). 평판은 바꾸지 않는다.
+      outcome = RunOutcome(success: false, reason: evictedReason);
+    } else if (record == null && isClosed) {
       // 왕실 주문 전에 평판 0으로 폐업한 판.
       outcome = const RunOutcome(success: false, reason: closedReason);
     } else if (record == null) {
@@ -162,7 +193,7 @@ class RunState {
   /// 하루를 넘긴다. 마지막 날 다음으로는 넘어가지 않는다.
   /// 떠돌이 상인을 만나지 않고 넘어가면 그 상인은 떠난다.
   void nextDay() {
-    if (isLastDay) return;
+    if (isLastDay || isEvicted) return;
     if (merchantHere) leaveMerchant();
     day++;
   }
