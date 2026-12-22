@@ -3,6 +3,7 @@ import 'dart:math';
 import '../meta/upgrades.dart';
 import 'charm.dart';
 import 'charm_shop.dart';
+import 'day_event.dart';
 import 'enhance_engine.dart';
 import 'enhance_table.dart';
 import 'forge_session.dart';
@@ -144,6 +145,101 @@ class RunState {
     return '$d일째 임대료 $rent골드를 내지 못해\n대장간에서 쫓겨났어요';
   }
 
+  // ───────────────────────── 아침 사건 카드(20단계) ─────────────────────────
+  //
+  // 하루를 시작할 때(영업 화면이 그날 처음 열릴 때) 사건 카드 한 장을 뽑는다.
+  // 사건 효과는 그날 하루만 붙는다. 고르는 사건은 둘 중 하나를 골라야 영업을 시작한다.
+  // 뽑은 사건과 고른 선택지는 판 저장에 들어가서, 앱을 다시 켜도 같은 사건이 나온다
+  // (다시 켜서 나쁜 사건을 피할 수 없다).
+
+  final Map<int, String> _events = {}; // 날 → 사건 id
+  final Map<int, int> _eventChoices = {}; // 날 → 고른 선택지 번호
+  final Set<int> _eventSeen = {}; // 사건 카드를 보고 닫은 날
+
+  /// 오늘 아침 사건. 아직 뽑지 않았거나 사건 목록이 없으면 null.
+  DayEvent? get eventToday => eventOn(day);
+
+  /// [d]일째 아침 사건.
+  DayEvent? eventOn(int d) {
+    final id = _events[d];
+    return id == null ? null : charmCatalog?.events.byId(id);
+  }
+
+  /// 오늘 고른 선택지(고르는 사건이 아니거나 아직 안 골랐으면 null).
+  DayEventOption? get eventChoiceToday {
+    final e = eventToday;
+    final i = _eventChoices[day];
+    if (e == null || i == null || i < 0 || i >= e.options.length) return null;
+    return e.options[i];
+  }
+
+  /// 오늘 사건이 골라야 하는 사건인데 아직 고르지 않았는지. 그러면 영업을 시작할 수 없다.
+  bool get eventNeedsChoice =>
+      eventToday?.hasChoice == true && eventChoiceToday == null;
+
+  /// 오늘 사건 카드를 화면에 띄워야 하는지(아직 닫지 않았거나 골라야 할 때).
+  bool get eventCardPending =>
+      eventToday != null && (!_eventSeen.contains(day) || eventNeedsChoice);
+
+  /// 오늘 사건 카드를 닫는다(고르는 사건은 고른 뒤에만 닫힌다).
+  void dismissEventCard() {
+    if (eventNeedsChoice) return;
+    _eventSeen.add(day);
+  }
+
+  /// 오늘 하루를 준비한다: 아직 뽑지 않았으면 아침 사건을 뽑고, 그 효과를 영업 상태에 붙인다.
+  /// 영업 화면이 그날 손님을 부르기 전에(장터 날의 손님 +1 때문에) 부른다.
+  /// 같은 날 여러 번 불러도 사건은 한 번만 뽑는다.
+  void prepareDay({Random? random}) {
+    final catalog = charmCatalog?.events;
+    if (catalog != null && !_events.containsKey(day)) {
+      final seen = _events.values.toSet();
+      final e = catalog.draw(day, seen: seen, random: random);
+      if (e != null) _events[day] = e.id;
+    }
+    _applyDayEffects();
+  }
+
+  /// 오늘 사건(과 고른 선택지)의 효과를 영업 상태에 붙인다.
+  void _applyDayEffects() {
+    final s = session;
+    if (s == null) return;
+    s.setDayEffects([...?eventToday?.effects, ...?eventChoiceToday?.effects]);
+  }
+
+  /// 오늘 사건의 [index]번 선택지를 고를 수 있는지. 고를 수 없으면 그 까닭, 되면 null.
+  /// 평판을 잃는 선택지는 하트가 1개면 고를 수 없다(하트를 다 잃으면 폐업이라서).
+  /// 골드를 정해서 내는 선택지는 골드가 모자라면 고를 수 없다.
+  String? eventOptionBlock(int index) {
+    final e = eventToday;
+    if (e == null || index < 0 || index >= e.options.length) return '고를 수 없어요';
+    if (!eventNeedsChoice) return '이미 골랐어요';
+    final o = e.options[index];
+    if (o.reputation < 0 && reputation + o.reputation <= 0) {
+      return '평판 하트가 모자라요';
+    }
+    if (o.gold < 0 && gold < -o.gold) return '골드가 모자라요';
+    return null;
+  }
+
+  /// 오늘 사건의 [index]번 선택지를 고른다. 골드·평판은 바로 한 번 반영하고,
+  /// 효과는 그날 하루 붙는다. 골랐으면 true.
+  bool chooseEvent(int index) {
+    if (eventOptionBlock(index) != null) return false;
+    final s = session;
+    if (s == null) return false;
+    final o = eventToday!.options[index];
+    final change = o.goldChangeFor(s.gold);
+    if (change != 0) s.changeGold(change);
+    if (o.reputation != 0) {
+      reputation = (reputation + o.reputation).clamp(0, maxReputation);
+    }
+    _eventChoices[day] = index;
+    _eventSeen.add(day);
+    _applyDayEffects();
+    return true;
+  }
+
   /// 오늘이 이 판의 마지막 날인지. 무한 모드는 늘 false.
   bool get isLastDay => mode.days != null && day >= mode.days!;
 
@@ -196,6 +292,8 @@ class RunState {
     if (isLastDay || isEvicted) return;
     if (merchantHere) leaveMerchant();
     day++;
+    // 어제 사건 효과를 뗀다. 오늘 사건은 영업 화면이 [prepareDay]로 뽑는다.
+    session?.setDayEffects(const []);
   }
 
   // ───────────────────────── 떠돌이 상인(3일째 마감 뒤, 11단계) ─────────────────────────
@@ -391,6 +489,12 @@ class RunSave {
       'rolled': run.shop?.rolledToSave(),
       'unlocked': run.shop?.unlockedIds?.toList(),
       'perks': run.perks.toSave(),
+      // 아침 사건 카드(20단계). 없는 옛 저장 파일은 사건 없이 읽는다.
+      'events': {for (final e in run._events.entries) '${e.key}': e.value},
+      'eventChoices': {
+        for (final e in run._eventChoices.entries) '${e.key}': e.value,
+      },
+      'eventSeen': run._eventSeen.toList(),
     };
   }
 
@@ -437,6 +541,19 @@ class RunSave {
         for (final e in ((json['shopPaid'] as Map?) ?? const {}).entries)
           e.key as String: (e.value as num).toInt(),
       });
+      for (final e in ((json['events'] as Map?) ?? const {}).entries) {
+        run._events[int.parse(e.key as String)] = e.value as String;
+      }
+      for (final e in ((json['eventChoices'] as Map?) ?? const {}).entries) {
+        run._eventChoices[int.parse(e.key as String)] = (e.value as num)
+            .toInt();
+      }
+      run._eventSeen.addAll([
+        for (final d in (json['eventSeen'] as List? ?? const []))
+          (d as num).toInt(),
+      ]);
+      // 오늘 사건 효과를 다시 붙인다(효과 자체는 저장하지 않는다).
+      run._applyDayEffects();
       return run;
     } catch (_) {
       // 깨진 파일, 이름이 바뀐 손님·무기 같은 것: 이어하기를 포기한다.

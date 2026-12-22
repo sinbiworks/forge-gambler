@@ -25,6 +25,7 @@
 | 안드로이드 앱 아이콘 (모루 위 검과 불티) | `android/app/src/main/res/mipmap-*/ic_launcher.png` | `tool/make_icons.py`로 24×24 픽셀 지도를 코드로 그림 | 이 레포의 코드 | 맞음 |
 | 웹·윈도우 아이콘 | `web/favicon.png`, `web/icons/*.png`, `windows/runner/resources/app_icon.ico` | `tool/make_icons.py` (위와 같은 그림) | 이 레포의 코드 | 맞음 |
 | 치장 그림 (망치 버튼 색, 모루 색, 무기 외형 색, 대장간 간판, 벽 장식 4종 픽셀 그림) | `lib/meta/cosmetics.dart`, `lib/ui/forge_look.dart`, `lib/ui/anvil_painter.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
+| 아침 사건 카드 그림 11종 (해, 숯, 풀무, 천막, 깃발, 불길, 비구름, 돋보기, 금화, 돈자루, 별 픽셀 그림) | `lib/ui/event_card.dart` | 코드로 직접 그림(20단계) | 이 레포의 코드 | 맞음 |
 | 글꼴 | (앱에 넣지 않음) | 기기 기본 글꼴(안드로이드 한글 글꼴)을 그대로 씀 | 앱에 싣는 파일 없음 | 맞음 |
 
 ## 바꾼 기록
@@ -38,3 +39,4 @@
 | 데이터 | 파일 | 출처 |
 | --- | --- | --- |
 | 강화 확률표 | `assets/data/enhance_table.json` | 대장간 도박사 기획안의 확률표 |
+| 아침 사건 카드 11종 | `assets/data/events.json` | 직접 만든 내용(20단계, 기획안 로드맵의 예시 화재·장터 날·세금 징수관 포함) |

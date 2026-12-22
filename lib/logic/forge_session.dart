@@ -1120,6 +1120,13 @@ class ForgeSession {
     if (_order != null && canHammer) charms.rollDiceIfNeeded();
   }
 
+  /// 오늘 아침 사건 카드의 효과를 붙인다(20단계). 판 정보가 날마다 부른다.
+  /// 타이밍 폭·열기 게이지 같은 값도 다시 맞춘다.
+  void setDayEffects(List<CharmEffect> effects) {
+    charms.dayEffects = List.unmodifiable(effects);
+    _applyTimingCharms();
+  }
+
   /// 타이밍에 닿는 부적(정 맞은 모루, 대장장이의 혼)을 게이지 규칙에 반영한다.
   void _applyTimingCharms() {
     final factor = charms.perfectWidthFactor;

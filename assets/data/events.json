@@ -1,0 +1,46 @@
+{
+  "_설명": "아침 사건 카드(20단계). 하루를 시작할 때 한 장이 나오고 그날 하루만 효과가 있다. effects는 부적·제약과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓴다. options가 있으면 둘 중 하나를 골라야 영업을 시작할 수 있고, 고른 쪽의 gold(골드 증감), goldPercent(가진 골드의 %), reputation(평판 하트 증감)은 바로 한 번 반영하고 effects는 그날 하루 붙는다. minDay는 이 사건이 나올 수 있는 가장 이른 날, weight는 뽑힐 비중. tone은 카드 테두리 색(good 좋음 · bad 나쁨 · choice 고르기 · calm 보통), icon은 코드로 그리는 그림 이름(lib/ui/event_card.dart). 숫자는 처음 값이고 24단계에서 다시 본다.",
+  "events": [
+    {"id": "quiet_morning", "name": "조용한 아침", "icon": "sun", "tone": "calm", "minDay": 1, "weight": 6,
+     "text": "별일 없는 아침이에요. 평소처럼 문을 열어요",
+     "effects": []},
+    {"id": "good_coal", "name": "좋은 숯 입고", "icon": "coal", "tone": "good", "minDay": 1, "weight": 4,
+     "text": "질 좋은 숯이 들어왔어요. 오늘 망치질 비용 -1골드",
+     "effects": [{"type": "costDelta", "value": -1, "min": 1}]},
+    {"id": "apprentice", "name": "견습생의 손", "icon": "apprentice", "tone": "good", "minDay": 1, "weight": 4,
+     "text": "견습생이 풀무를 잡아 줘요. 오늘 퍼펙트 판정 폭 +20%",
+     "effects": [{"type": "perfectWidth", "percent": 20}]},
+    {"id": "market_day", "name": "장터 날", "icon": "market", "tone": "good", "minDay": 2, "weight": 4,
+     "text": "장이 섰어요! 오늘 손님 +1명, 보수 +20%",
+     "effects": [{"type": "extraCustomer", "count": 1}, {"type": "payPercent", "percent": 20}]},
+    {"id": "festival", "name": "마을 축제", "icon": "festival", "tone": "good", "minDay": 2, "weight": 3,
+     "text": "들뜬 손님들이 팁을 넉넉히 줘요. 오늘 팁 +50%",
+     "effects": [{"type": "tipPercent", "percent": 50}]},
+    {"id": "fire", "name": "대장간 화재", "icon": "fire", "tone": "bad", "minDay": 2, "weight": 4,
+     "text": "밤새 불씨가 번졌어요. 오늘 +6 이상을 노리는 시도에서 파괴 +5%p",
+     "effects": [{"type": "highTargetGamble", "fromTarget": 6, "success": 0, "destroy": 5}]},
+    {"id": "damp_rain", "name": "장맛비", "icon": "rain", "tone": "bad", "minDay": 2, "weight": 3,
+     "text": "습기에 화덕이 잘 안 달아요. 오늘 열기 게이지가 실패 1번 더 해야 가득 차요",
+     "effects": [{"type": "heatFaster", "steps": -1}]},
+    {"id": "inspector", "name": "깐깐한 감독관", "icon": "inspector", "tone": "bad", "minDay": 2, "weight": 3,
+     "text": "길드 감독관이 지켜봐요. 오늘 위약금 +30%",
+     "effects": [{"type": "penaltyPercent", "percent": 30}]},
+    {"id": "tax_collector", "name": "세금 징수관", "icon": "tax", "tone": "choice", "minDay": 2, "weight": 3,
+     "text": "세금 징수관이 문을 두드려요. 어떻게 할까요?",
+     "effects": [],
+     "options": [
+       {"label": "세금 내기", "text": "가진 골드의 10%를 내요", "goldPercent": -10},
+       {"label": "버티기", "text": "평판 하트 1개를 잃어요", "reputation": -1}
+     ]},
+    {"id": "thief", "name": "좀도둑 소문", "icon": "thief", "tone": "choice", "minDay": 3, "weight": 3,
+     "text": "근처에 좀도둑이 돈대요. 어떻게 할까요?",
+     "effects": [],
+     "options": [
+       {"label": "경비 부르기", "text": "20골드를 내요", "gold": -20},
+       {"label": "그냥 두기", "text": "오늘 보수 -20%", "effects": [{"type": "payPercent", "percent": -20}]}
+     ]},
+    {"id": "lucky_star", "name": "행운의 별", "icon": "star", "tone": "good", "minDay": 3, "weight": 2,
+     "text": "새벽에 별똥별이 떨어졌어요. 오늘 모든 시도 성공 +2%p",
+     "effects": [{"type": "successFlat", "bonus": 2}]}
+  ]
+}

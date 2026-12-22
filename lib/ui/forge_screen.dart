@@ -8,6 +8,7 @@ import '../ads/ad_service.dart';
 import '../audio/sound_board.dart';
 import '../data/table_loader.dart';
 import '../logic/charm.dart';
+import '../logic/day_event.dart';
 import '../logic/enhance_engine.dart';
 import '../logic/enhance_table.dart';
 import '../logic/forge_session.dart';
@@ -21,6 +22,7 @@ import 'anvil_painter.dart';
 import 'charm_badge.dart';
 import 'curse_badge.dart';
 import 'customer_portrait.dart';
+import 'event_card.dart';
 import 'forge_look.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
@@ -77,9 +79,11 @@ class _ForgeScreenState extends State<ForgeScreen> {
     final existing = widget.session ?? _run.session;
     if (existing != null) {
       // 오늘 영업을 연다(같은 날이면 아무것도 바뀌지 않는다). 첫 손님이 들어온다.
+      _run.session = existing;
+      // 아침 사건 카드(20단계)를 손님보다 먼저 뽑는다(장터 날의 손님 +1 때문에).
+      _run.prepareDay();
       existing.startDay(_run.day);
       _session = existing;
-      _run.session = existing;
       AutoSave.instance.save(_run); // 새 날의 첫 손님이 온 자리부터 저장한다.
     } else {
       _load();
@@ -102,8 +106,10 @@ class _ForgeScreenState extends State<ForgeScreen> {
         charms: CharmLoadout(slots: catalog.slots + perks.extraSlots),
         plan: _run.plan,
       );
-      session.startDay(_run.day);
       _run.session = session;
+      // 아침 사건 카드(20단계)를 손님보다 먼저 뽑는다.
+      _run.prepareDay();
+      session.startDay(_run.day);
       setState(() => _session = session);
       AutoSave.instance.save(_run); // 새 판: 첫 손님이 온 자리부터 저장한다.
       // 시작 부적 고르기(명성 상점 영구 강화): 일반 부적 3장 중 1장을 끼우고 시작한다.
@@ -524,8 +530,52 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       );
   }
 
+  /// 이미 닫은 오늘 사건 카드를 [오늘의 사건] 줄로 다시 펼쳤는지.
+  bool _eventReopened = false;
+
+  /// 아침 사건 카드(20단계)를 띄워야 하는지.
+  bool get _showEvent =>
+      widget.run.eventToday != null &&
+      (widget.run.eventCardPending || _eventReopened);
+
+  /// 아침 사건 카드를 영업 화면 위에 띄운다. 카드 밖은 어둡게 덮어 누를 수 없게 한다.
+  Widget _buildEventOverlay() {
+    final run = widget.run;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Palette.nightDeep.withValues(alpha: 0.85),
+        child: Center(
+          child: SingleChildScrollView(
+            child: EventCard(
+              event: run.eventToday!,
+              dayLabel: run.dayLabel,
+              chosen: run.eventChoiceToday,
+              optionBlock: run.eventOptionBlock,
+              onChoose: (i) {
+                if (!run.chooseEvent(i)) return;
+                AutoSave.instance.save(run); // 다시 켜도 고른 것이 남는다.
+                setState(() {});
+              },
+              onClose: () {
+                run.dismissEventCard();
+                AutoSave.instance.save(run);
+                setState(() => _eventReopened = false);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    return Stack(
+      children: [_buildForge(context), if (_showEvent) _buildEventOverlay()],
+    );
+  }
+
+  Widget _buildForge(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         return AnimatedBuilder(
@@ -559,6 +609,12 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                   _RentLine(
                     rent: widget.run.rentToday,
                     short: _s.gold < widget.run.rentToday,
+                  ),
+                // 오늘 아침 사건(20단계). 누르면 카드를 다시 펼친다.
+                if (widget.run.eventToday case final event?)
+                  _EventLine(
+                    event: event,
+                    onTap: () => setState(() => _eventReopened = true),
                   ),
                 // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
                 if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
@@ -1040,6 +1096,43 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
 }
 
 /// 그날 소개 한 줄(11단계 판 구성). 첫 손님에게 대답하면 사라진다.
+/// 오늘 아침 사건 한 줄(20단계). 누르면 카드를 다시 본다.
+class _EventLine extends StatelessWidget {
+  const _EventLine({required this.event, required this.onTap});
+
+  final DayEvent event;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: GestureDetector(
+        key: const ValueKey('event-today'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CustomPaint(painter: EventIconPainter(event.icon)),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '오늘의 사건: ${event.name}',
+                style: TextStyle(fontSize: 12, color: toneColor(event.tone)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 오늘 밤 낼 임대료 한 줄(19단계). 가진 골드가 모자라면 붉게 그린다.
 class _RentLine extends StatelessWidget {
   const _RentLine({required this.rent, required this.short});

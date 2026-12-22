@@ -26,6 +26,7 @@
 import 'dart:math';
 
 import 'customer.dart';
+import 'day_event.dart';
 import 'enhance_table.dart';
 
 /// 부적 등급. 상점 가격(10단계)도 등급을 따른다.
@@ -473,7 +474,9 @@ class CharmCatalog {
     required List<Charm> charms,
     this.slots = 5,
     List<Curse> curses = const [],
-  }) : charms = List.unmodifiable(charms),
+    EventCatalog? events,
+  }) : events = events ?? EventCatalog.empty,
+       charms = List.unmodifiable(charms),
        curses = List.unmodifiable(curses) {
     final ids = <String>{};
     for (final c in charms) {
@@ -481,11 +484,14 @@ class CharmCatalog {
     }
   }
 
-  /// [json]은 charms.json, [cursesJson]은 curses.json(없으면 제약 없음).
+  /// [json]은 charms.json, [cursesJson]은 curses.json(없으면 제약 없음),
+  /// [eventsJson]은 아침 사건 카드 events.json(없으면 사건 없음, 20단계).
   factory CharmCatalog.fromJson(
     Map<String, dynamic> json, [
     Map<String, dynamic>? cursesJson,
+    Map<String, dynamic>? eventsJson,
   ]) => CharmCatalog(
+    events: EventCatalog.fromJson(eventsJson),
     slots: (json['slots'] as int?) ?? 5,
     charms: [
       for (final c in json['charms'] as List<dynamic>)
@@ -501,6 +507,10 @@ class CharmCatalog {
 
   /// 하드 모드 제약 목록(curses.json, 17단계).
   final List<Curse> curses;
+
+  /// 아침 사건 카드 목록(events.json, 20단계). 부적과 같은 효과 종류를 써서
+  /// 부적 목록과 함께 읽는다.
+  final EventCatalog events;
 
   /// id로 제약 찾기. 없으면 null.
   Curse? curseById(String id) {
@@ -570,6 +580,10 @@ class CharmLoadout {
   /// 하드 모드에서 부적을 사며 받은 제약(17단계). 팔아도 남고 판이 끝날 때까지 간다.
   final List<Curse> _curses = [];
 
+  /// 오늘 아침 사건 카드의 효과(20단계). 그날 하루만 붙고, 판 정보([RunState])가
+  /// 날마다 새로 넣는다. 저장하지 않는다(되살릴 때 사건 기록으로 다시 넣는다).
+  List<CharmEffect> dayEffects = const [];
+
   // 쓴 횟수 기록
   int _catPawDay = 0; // 고양이 발바닥을 마지막으로 쓴 날
   int _catPawUsedToday = 0;
@@ -633,6 +647,7 @@ class CharmLoadout {
   Iterable<CharmEffect> _effects(CharmEffectType type) => [
     ..._charms.expand((c) => c.effectsOf(type)),
     ..._curses.expand((c) => c.effects.where((e) => e.type == type)),
+    ...dayEffects.where((e) => e.type == type),
   ];
 
   bool _hasEffect(CharmEffectType type) => _effects(type).isNotEmpty;

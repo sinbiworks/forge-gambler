@@ -127,6 +127,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    // 1일째 아침 사건 카드(20단계)가 먼저 뜬다. 1일째는 고르는 사건이 없다.
+    expect(find.byKey(const ValueKey('event-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('event-close')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('event-card')), findsNothing);
+
     // 영업을 열면 첫 손님이 찾아와 [받기]·[거절] 중 하나를 기다린다.
     expect(find.byType(ForgeScreen), findsOneWidget);
     expect(find.text('받기'), findsOneWidget);

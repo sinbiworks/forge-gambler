@@ -47,12 +47,33 @@ Future<void> waitForForge(WidgetTester tester) async {
     );
     await tester.pump(const Duration(milliseconds: 50));
   }
+  await dismissEvent(tester);
+}
+
+/// 아침 사건 카드(20단계)가 떠 있으면 닫는다. 고르는 사건이면 골드가 바뀌지 않는
+/// 마지막 선택지(버티기·그냥 두기)를 고르고, 평판은 [rejectRest]처럼 채워 둔다.
+Future<void> dismissEvent(WidgetTester tester) async {
+  if (find.byKey(const ValueKey('event-card')).evaluate().isEmpty) return;
+  final run = tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!;
+  final event = run.eventToday!;
+  if (run.eventNeedsChoice) {
+    run.reputation = RunState.startReputation;
+    await tester.tap(
+      find.byKey(ValueKey('event-option-${event.options.length - 1}')),
+    );
+    await tester.pump();
+    run.reputation = RunState.startReputation;
+  } else {
+    await tester.tap(find.byKey(const ValueKey('event-close')));
+    await tester.pump();
+  }
+  expect(find.byKey(const ValueKey('event-card')), findsNothing);
 }
 
 /// 오늘 남은 손님을 모두 거절해 하루 손님 3명을 채운다(거절도 한 명으로 센다).
 /// [keepHearts]면 거절하기 전에 평판 하트를 채워, 거절로 폐업하지 않게 한다(13단계).
 Future<void> rejectRest(WidgetTester tester, {bool keepHearts = true}) async {
-  for (var i = 0; i < 3 && find.text('거절').evaluate().isNotEmpty; i++) {
+  for (var i = 0; i < 5 && find.text('거절').evaluate().isNotEmpty; i++) {
     if (keepHearts) {
       tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!.reputation =
           RunState.startReputation;
@@ -146,11 +167,14 @@ void main() {
     await tapText(tester, '다음 손님');
 
     for (var day = 1; day <= 5; day++) {
+      await dismissEvent(tester);
       expect(textOf(tester, 'day'), '$day/5일');
       await rejectRest(tester);
       if (day == 5) {
         // 5일째는 손님 2명 뒤에 왕실 주문. 왕실 주문은 거절할 수 없다.
-        expect(textOf(tester, 'customer-count'), '손님 3/3');
+        // (장터 날이면 손님이 1명 더 온다.)
+        final total = navRun.session!.totalCustomersToday;
+        expect(textOf(tester, 'customer-count'), '손님 $total/$total');
         expect(textOf(tester, 'customer-name'), '왕실 주문');
         expect(find.byKey(const ValueKey('royal-no-reject')), findsOneWidget);
         expect(find.byKey(const ValueKey('royal-rule')), findsOneWidget);
@@ -160,7 +184,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('give-up-confirm')));
         await wait(tester);
       } else {
-        expect(textOf(tester, 'customer-count'), '손님 3/3');
+        final total = navRun.session!.totalCustomersToday;
+        expect(textOf(tester, 'customer-count'), '손님 $total/$total');
       }
       await tapText(tester, '마감');
       expect(onTop(DaySummaryScreen), findsOneWidget);
