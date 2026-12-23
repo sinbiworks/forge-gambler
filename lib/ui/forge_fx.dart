@@ -120,7 +120,7 @@ class ForgeFx {
   };
 
   /// 모루 윗면(망치가 닿는 자리)과 무기 한가운데(비율).
-  static const Offset anvilTop = Offset(0.5, 0.68);
+  static const Offset anvilTop = Offset(0.5, 0.73);
   static const Offset weaponCenter = Offset(0.5, 0.42);
 
   /// [kind] 연출을 [now]초에 터뜨린다. [origin]은 터지는 자리(비율).
