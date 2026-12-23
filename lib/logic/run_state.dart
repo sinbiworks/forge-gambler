@@ -363,6 +363,7 @@ class RunState {
       s.removeCharmAt(replaceIndex);
     }
     if (!s.addCharm(charm)) return MerchantResult.notOffered;
+    _charmsSeen.add(charm.id); // 도감(21단계)
     reputation--;
     leaveMerchant();
     return MerchantResult.ok;
@@ -439,9 +440,24 @@ class RunState {
       shop?.check(session, charm, day: day) ?? BuyResult.noSession;
 
   /// 상점에서 [charm]을 골드로 산다.
-  BuyResult buyCharm(Charm charm, {int? discardIndex}) =>
-      shop?.buy(session, charm, day: day, discardIndex: discardIndex) ??
-      BuyResult.noSession;
+  BuyResult buyCharm(Charm charm, {int? discardIndex}) {
+    final result =
+        shop?.buy(session, charm, day: day, discardIndex: discardIndex) ??
+        BuyResult.noSession;
+    // 도감(21단계): 판 도중에 팔아 버린 부적도 '가져 본 부적'으로 남긴다.
+    if (result == BuyResult.bought) _charmsSeen.add(charm.id);
+    return result;
+  }
+
+  // ───────────────────────── 도감(21단계) ─────────────────────────
+
+  /// 이 판에서 한 번이라도 가져 본 부적 id(산 것·상인에게 받은 것).
+  /// 판 끝에 가진 부적과 합쳐 도감에 기록한다.
+  final Set<String> _charmsSeen = {};
+  Iterable<String> get charmsSeen => _charmsSeen;
+
+  /// 이 판에서 나온 아침 사건 id.
+  Iterable<String> get eventIdsSeen => _events.values.toSet();
 
   /// [charm]의 지금 값(상인의 저울 같은 할인 반영). 상점이 없으면 등급 값.
   int priceOf(Charm charm) =>
@@ -495,6 +511,8 @@ class RunSave {
         for (final e in run._eventChoices.entries) '${e.key}': e.value,
       },
       'eventSeen': run._eventSeen.toList(),
+      // 도감(21단계): 이 판에서 가져 본 부적.
+      'charmsSeen': run._charmsSeen.toList(),
     };
   }
 
@@ -552,6 +570,9 @@ class RunSave {
         for (final d in (json['eventSeen'] as List? ?? const []))
           (d as num).toInt(),
       ]);
+      run._charmsSeen.addAll(
+        ((json['charmsSeen'] as List?) ?? const []).cast<String>(),
+      );
       // 오늘 사건 효과를 다시 붙인다(효과 자체는 저장하지 않는다).
       run._applyDayEffects();
       return run;

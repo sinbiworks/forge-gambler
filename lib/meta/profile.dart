@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import '../logic/charm.dart';
 import '../logic/forge_session.dart';
 import '../logic/run_state.dart';
+import 'codex.dart';
 import 'cosmetics.dart';
 import 'upgrades.dart';
 
@@ -35,6 +36,7 @@ class FameAward {
     required this.fromLevel,
     required this.fromHearts,
     required this.clearBonus,
+    this.codex = const CodexUpdate(),
   });
 
   /// 번 골드의 10%.
@@ -45,6 +47,10 @@ class FameAward {
 
   /// 남은 평판 하트 × 5.
   final int fromHearts;
+
+  /// 이 판으로 도감에 새로 더한 것(21단계). 도감 명성은 [total]에 넣지 않는다
+  /// (명성 2배 광고가 판 점수만 두 배로 하게).
+  final CodexUpdate codex;
 
   /// 판을 깼을 때 더하는 값(지금은 0: [FameRules.clearBonus]).
   final int clearBonus;
@@ -163,12 +169,27 @@ class Profile extends ChangeNotifier {
 
   /// 판이 끝났을 때 한 번 부른다. 명성을 더하고 그 내역을 돌려준다.
   FameAward finishRun(RunState run, {required bool success}) {
-    final award = FameRules.award(run, success: success);
+    final base = FameRules.award(run, success: success);
+    // 도감(21단계): 이 판에서 만난 손님·납품한 무기·가져 본 부적·사건을 더한다.
+    final update = codex.recordRun(run);
+    final award = FameAward(
+      fromGold: base.fromGold,
+      fromLevel: base.fromLevel,
+      fromHearts: base.fromHearts,
+      clearBonus: base.clearBonus,
+      codex: update,
+    );
     runsFinished++;
     if (success) runsCleared++;
-    addFame(award.total);
+    addFame(award.total + update.fameBonus);
+    if (update.fameBonus == 0 && award.total == 0 && !update.isEmpty) {
+      notifyListeners(); // 명성은 그대로여도 도감이 바뀌었으니 저장한다.
+    }
     return award;
   }
+
+  /// 도감 기록(21단계).
+  final Codex codex = Codex();
 
   /// 명성을 더한다(판 끝, 결과 화면의 명성 2배 광고, 도감 보너스 등).
   void addFame(int amount) {
@@ -285,6 +306,7 @@ class Profile extends ChangeNotifier {
     'ownedCosmetics': _ownedCosmetics.toList(),
     'equipped': {for (final e in _equipped.entries) e.key.name: e.value},
     'equippedSkins': _equippedSkins.toList(),
+    'codex': codex.toSave(),
   };
 
   /// 저장 값을 되살린다. 모르는 이름(빠진 강화·치장)은 건너뛴다.
@@ -294,6 +316,7 @@ class Profile extends ChangeNotifier {
     totalFame = i('totalFame');
     runsFinished = i('runsFinished');
     runsCleared = i('runsCleared');
+    codex.loadSave((json['codex'] as Map?)?.cast<String, Object?>());
     _upgrades.clear();
     for (final e in ((json['upgrades'] as Map?) ?? const {}).entries) {
       final u = Upgrade.values.asNameMap()[e.key];
@@ -335,6 +358,7 @@ class Profile extends ChangeNotifier {
     _ownedCosmetics.clear();
     _equipped.clear();
     _equippedSkins.clear();
+    codex.reset();
     notifyListeners();
   }
 }

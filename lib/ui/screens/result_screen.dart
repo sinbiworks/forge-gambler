@@ -121,12 +121,14 @@ class _ResultScreenState extends State<ResultScreen> {
 
   /// 얻은 명성과 내역, 명성 2배 광고 버튼.
   Widget _fameBox(FameAward award) {
-    final total = award.total * (_doubled ? 2 : 1);
+    final codex = award.codex;
+    final total = award.total * (_doubled ? 2 : 1) + codex.fameBonus;
     final parts = [
       '번 골드 10% +${award.fromGold}',
       if (award.fromLevel > 0) '최고 납품 +${award.fromLevel}',
       if (award.fromHearts > 0) '남은 하트 +${award.fromHearts}',
       if (award.clearBonus > 0) '클리어 +${award.clearBonus}',
+      if (codex.fameBonus > 0) '도감 +${codex.fameBonus}',
       if (_doubled) '광고 2배 +${award.total}',
     ];
     return Column(
@@ -147,6 +149,16 @@ class _ResultScreenState extends State<ResultScreen> {
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 13, color: Palette.textDim),
         ),
+        // 도감(21단계): 이 판으로 새로 채운 칸.
+        if (!codex.isEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            codex.summary(),
+            key: const ValueKey('result-codex'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: Palette.forgeLight),
+          ),
+        ],
         Text(
           '가진 명성 ${AutoSave.instance.profile.fame}',
           key: const ValueKey('result-fame-total'),
