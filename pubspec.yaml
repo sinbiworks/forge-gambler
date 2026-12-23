@@ -29,3 +29,5 @@ flutter:
   assets:
     - assets/data/
     - assets/sfx/
+    # 배경음악 2곡(22단계): 같은 도구(tool/make_sfx.py)로 코드로 합성한 반복 곡.
+    - assets/music/

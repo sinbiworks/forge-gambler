@@ -1,4 +1,4 @@
-// 앱 설정: 효과음과 진동을 켜고 끄기.
+// 앱 설정: 효과음, 배경음악(22단계), 진동을 켜고 끄기.
 //
 // 값을 바꾸면 자동 저장(lib/save/auto_save.dart, 14단계)이 기기에 저장하고,
 // 앱을 켤 때 읽어 온다. 설정 화면이 값을 바꾸면 듣고 있는 화면이 다시 그려진다.
@@ -13,6 +13,7 @@ class AppSettings extends ChangeNotifier {
   static final AppSettings instance = AppSettings._();
 
   bool _soundOn = true;
+  bool _musicOn = true;
   bool _vibrationOn = true;
 
   /// 효과음을 낼지.
@@ -20,6 +21,14 @@ class AppSettings extends ChangeNotifier {
   set soundOn(bool value) {
     if (value == _soundOn) return;
     _soundOn = value;
+    notifyListeners();
+  }
+
+  /// 배경음악을 틀지(22단계). 효과음과 따로 끈다.
+  bool get musicOn => _musicOn;
+  set musicOn(bool value) {
+    if (value == _musicOn) return;
+    _musicOn = value;
     notifyListeners();
   }
 
@@ -34,12 +43,14 @@ class AppSettings extends ChangeNotifier {
   /// 저장용 값(자동 저장).
   Map<String, Object?> toSave() => {
     'soundOn': _soundOn,
+    'musicOn': _musicOn,
     'vibrationOn': _vibrationOn,
   };
 
   /// 저장해 둔 값을 읽어 온다. 모르는 값은 처음 값(켜짐)으로 둔다.
   void loadSave(Map<String, Object?> json) {
     _soundOn = json['soundOn'] as bool? ?? true;
+    _musicOn = json['musicOn'] as bool? ?? true;
     _vibrationOn = json['vibrationOn'] as bool? ?? true;
     notifyListeners();
   }
@@ -48,6 +59,7 @@ class AppSettings extends ChangeNotifier {
   @visibleForTesting
   void reset() {
     _soundOn = true;
+    _musicOn = true;
     _vibrationOn = true;
     notifyListeners();
   }

@@ -23,6 +23,7 @@ import 'charm_badge.dart';
 import 'curse_badge.dart';
 import 'customer_portrait.dart';
 import 'event_card.dart';
+import 'forge_fx.dart';
 import 'forge_look.dart';
 import 'palette.dart';
 import 'pixel_button.dart';
@@ -321,6 +322,35 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   bool _hitStop = false;
   Timer? _hitStopTimer;
 
+  // ── 22단계 연출: 파티클, +7 이상 긴장(붉은 가장자리·심장 박동), 배경음악 ──
+
+  /// 떠 있는 불꽃·빛가루·조각·금화.
+  final ForgeFx _fx = ForgeFx();
+
+  /// 연출 시계(초). 바뀔 때마다 파티클만 다시 그린다(화면 전체를 다시 그리지 않는다).
+  final ValueNotifier<double> _fxTime = ValueNotifier(0);
+  final Stopwatch _fxWatch = Stopwatch()..start();
+  late final Ticker _fxTicker = createTicker((_) => _onFxTick());
+
+  /// 심장 박동 한 번마다 가장자리가 잠깐 진해지는 움직임(0.5초).
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 500),
+  );
+  Timer? _heartTimer;
+
+  /// 왕실 주문 손님이 지금 와 있는지(나팔을 한 번만 불게).
+  bool _royalHere = false;
+
+  /// 사건 카드 소리를 낸 날.
+  int? _cardSoundDay;
+
+  /// 긴장 연출이 시작되는 다음 시도 단계. 기획안: +7 이상 긴장 연출.
+  static const int tensionFrom = 7;
+
+  /// 심장 박동 간격.
+  static const Duration heartbeatEvery = Duration(milliseconds: 1100);
+
   /// 기획안: 누른 뒤 보정이 반영된 확률 막대를 0.3초 보여 주고 결과를 공개한다.
   static const Duration revealDelay = Duration(milliseconds: 300);
 
@@ -344,11 +374,75 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     _unlockTimer?.cancel();
     _revealTimer?.cancel();
     _hitStopTimer?.cancel();
+    _heartTimer?.cancel();
+    _fxTicker.dispose();
+    _fxTime.dispose();
+    _pulse.dispose();
     super.dispose();
+  }
+
+  // ───────────────────── 22단계 연출 ─────────────────────
+
+  /// 기기 설정의 '애니메이션 줄이기'가 켜져 있으면 파티클과 깜빡임을 쓰지 않는다
+  /// (저사양 기기와 멀미가 있는 사람을 위해).
+  bool get _reduceMotion =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// 연출 하나를 터뜨리고, 파티클 시계를 돌린다.
+  void _spawnFx(
+    FxKind kind, {
+    Offset origin = ForgeFx.anvilTop,
+    int? count,
+    List<Color>? colors,
+  }) {
+    if (_reduceMotion) return;
+    _fx.spawn(kind, now: _fxNow, origin: origin, count: count, colors: colors);
+    if (!_fx.isEmpty && !_fxTicker.isActive) _fxTicker.start();
+  }
+
+  double get _fxNow => _fxWatch.elapsedMicroseconds / 1e6;
+
+  void _onFxTick() {
+    final now = _fxNow;
+    _fx.prune(now);
+    _fxTime.value = now;
+    if (_fx.isEmpty) _fxTicker.stop(); // 다 사라지면 멈춘다(배터리 아끼기)
+  }
+
+  /// 다음 시도가 +7 이상인 주문을 두드리는 중인지.
+  bool get _tense =>
+      _s.order != null && _s.hasWeapon && _s.level + 1 >= tensionFrom;
+
+  /// 긴장 연출(심장 박동)과 배경음악을 지금 상태에 맞춘다.
+  void _syncMood() {
+    // 왕실 주문 손님이 오면 나팔을 한 번 불고 긴장감 있는 곡, 그 밖에는 잔잔한 대장간 곡.
+    final royal = _s.currentOrder?.isRoyal == true;
+    if (royal && !_royalHere) SoundBoard.instance.play(Sfx.fanfare);
+    _royalHere = royal;
+    SoundBoard.instance.music(royal ? Bgm.royal : Bgm.forge);
+    // 아침 사건 카드가 펼쳐질 때 '샥' 한 번(그날 한 번).
+    if (widget.run.eventCardPending && _cardSoundDay != widget.run.day) {
+      _cardSoundDay = widget.run.day;
+      SoundBoard.instance.play(Sfx.card);
+    }
+    if (_tense) {
+      _heartTimer ??= Timer.periodic(heartbeatEvery, (_) => _beat());
+    } else {
+      _heartTimer?.cancel();
+      _heartTimer = null;
+    }
+  }
+
+  /// 심장 박동 한 번: 낮은 쿵-쿵과 가장자리가 잠깐 진해진다.
+  void _beat() {
+    if (!mounted || !_tense) return;
+    SoundBoard.instance.play(Sfx.heartbeat);
+    if (!_reduceMotion) _pulse.forward(from: 0);
   }
 
   /// 두드릴 수 있을 때만 게이지를 움직이고, 아니면 멈춘다(배터리 아끼기).
   void _syncGauge() {
+    _syncMood();
     final shouldRun = _s.canHammer && !_locked;
     if (shouldRun && !_gaugeTicker.isActive) {
       _restartGauge();
@@ -388,6 +482,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       TimingGrade.miss => Sfx.hammerMiss,
       _ => Sfx.hammer,
     });
+    // 불꽃(22단계): 판정이 좋을수록 많이 튄다. 빗나감은 불꽃이 없다.
+    _spawnFx(FxKind.sparks, count: ForgeFx.sparkCount(timing.grade));
     switch (timing.grade) {
       case TimingGrade.perfect:
         Buzz.heavy.play();
@@ -428,7 +524,14 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     switch (result.outcome) {
       case EnhanceOutcome.success:
         Buzz.medium.play();
-        SoundBoard.instance.play(Sfx.success);
+        // 기획안: 단계가 오를수록 성공음이 한 칸씩 높아진다.
+        SoundBoard.instance.play(Sfx.successFor(_s.level));
+        _spawnFx(
+          FxKind.success,
+          origin: ForgeFx.weaponCenter,
+          count: 10 + _s.level.clamp(0, 10) * 2,
+          colors: [glowColorForLevel(_s.level) ?? Palette.spark, Palette.spark],
+        );
       case EnhanceOutcome.keep:
         Buzz.light.play();
       case EnhanceOutcome.down:
@@ -437,6 +540,16 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
       case EnhanceOutcome.destroy:
         Buzz.heavy.play();
         SoundBoard.instance.play(Sfx.destroy);
+        // 무기가 조각나 흩어진다(무기 등급 색 조각).
+        _spawnFx(
+          FxKind.destroy,
+          origin: ForgeFx.weaponCenter,
+          colors: [
+            glowColorForLevel(result.fromLevel) ?? Palette.ironLight,
+            Palette.ironLight,
+            Palette.keep,
+          ],
+        );
         _lockFor(const Duration(milliseconds: 1200));
     }
 
@@ -479,6 +592,7 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     if (_pending != null || _locked) return;
     Buzz.medium.play();
     SoundBoard.instance.play(Sfx.coin);
+    _spawnFx(FxKind.coins, origin: ForgeFx.weaponCenter);
     setState(_s.deliver);
     _syncGauge();
   }
@@ -571,7 +685,20 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Stack(
-      children: [_buildForge(context), if (_showEvent) _buildEventOverlay()],
+      children: [
+        _buildForge(context),
+        // +7 이상 긴장 연출(22단계): 화면 가장자리가 붉게, 심장 박동마다 잠깐 진하게.
+        if (_tense)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, _) => TensionVignette(
+                pulse: _pulse.isAnimating ? 1 - _pulse.value : 0,
+              ),
+            ),
+          ),
+        if (_showEvent) _buildEventOverlay(),
+      ],
     );
   }
 
@@ -756,6 +883,8 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
               // 벽 장식(치장)은 흔들리지 않는 배경, 모루와 무기만 흔들린다.
               child: CustomPaint(
                 painter: WallDecorPainter(_look.wall),
+                // 파티클(22단계)은 모루 위에 겹쳐 그리고, 누르기를 가로채지 않는다.
+                foregroundPainter: ForgeFxPainter(_fx, _fxTime),
                 child: Transform.translate(
                   offset: Offset(shake, 0),
                   child: CustomPaint(

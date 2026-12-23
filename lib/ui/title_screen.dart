@@ -2,6 +2,7 @@ import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../audio/sound_board.dart';
 import '../game/title_backdrop_game.dart';
 import '../nav/routes.dart';
 import '../settings/app_settings.dart';
@@ -24,6 +25,12 @@ class _TitleScreenState extends State<TitleScreen> {
   // 게임 객체는 한 번만 만들어 둔다. build 안에서 만들면
   // 화면이 다시 그려질 때마다 배경이 처음부터 다시 시작된다.
   final TitleBackdropGame _backdrop = TitleBackdropGame();
+
+  @override
+  void initState() {
+    super.initState();
+    SoundBoard.instance.music(Bgm.forge); // 22단계: 잔잔한 대장간 곡
+  }
 
   void _onStartPressed() {
     // 짧은 진동으로 눌렀다는 손맛을 준다(진동을 지원하지 않는 기기는 무시됨).

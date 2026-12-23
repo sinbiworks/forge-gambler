@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../ads/ad_service.dart';
+import '../../audio/sound_board.dart';
 import '../../logic/run_state.dart';
 import '../../meta/profile.dart';
 import '../../nav/routes.dart';
@@ -53,6 +54,9 @@ class _ResultScreenState extends State<ResultScreen> {
     // 판 정보 없이 열린 결과 화면(테스트 등)은 진행 중인 판과 상관이 없다.
     final run = args.run;
     if (run != null) {
+      // 소리(22단계): 음악을 멈추고 깼으면 나팔, 실패면 내려가는 세 음.
+      SoundBoard.instance.music(null);
+      SoundBoard.instance.play(args.success ? Sfx.fanfare : Sfx.fail);
       AutoSave.instance.clear();
       // 명성(16단계): 판이 끝나면 점수와 번 골드의 10%가 명성으로 바뀐다.
       // 결과 화면이 열릴 때 한 번만 센다(판 저장을 지웠으니 다시 열 수 없다).

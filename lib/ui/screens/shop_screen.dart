@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../audio/sound_board.dart';
 import '../../logic/charm.dart';
 import '../../logic/charm_shop.dart';
 import '../../logic/run_state.dart';
@@ -66,6 +67,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final result = run.buyCharm(charm, discardIndex: discard);
     setState(() {
       if (result == BuyResult.bought) {
+        SoundBoard.instance.play(Sfx.coin); // 22단계: 사는 소리
         _notice = curse == null
             ? '${withObject(charm.name)} 샀어요 (-$price골드)'
             : '${withObject(charm.name)} 샀어요 (-$price골드) · 대가: ${curse.name}';

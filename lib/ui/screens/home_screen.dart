@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../audio/sound_board.dart';
 import '../../data/table_loader.dart';
 import '../../nav/routes.dart';
 import '../../save/auto_save.dart';
@@ -16,6 +17,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 홈에서는 잔잔한 대장간 곡(22단계). 같은 곡이면 이어서 흐른다.
+    SoundBoard.instance.music(Bgm.forge);
     // 홈에서는 홈 버튼이 필요 없으니 숨긴다.
     return GamePage(
       title: '홈',

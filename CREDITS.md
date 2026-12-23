@@ -26,6 +26,10 @@
 | 웹·윈도우 아이콘 | `web/favicon.png`, `web/icons/*.png`, `windows/runner/resources/app_icon.ico` | `tool/make_icons.py` (위와 같은 그림) | 이 레포의 코드 | 맞음 |
 | 치장 그림 (망치 버튼 색, 모루 색, 무기 외형 색, 대장간 간판, 벽 장식 4종 픽셀 그림) | `lib/meta/cosmetics.dart`, `lib/ui/forge_look.dart`, `lib/ui/anvil_painter.dart` | 코드로 직접 그림 | 이 레포의 코드 | 맞음 |
 | 아침 사건 카드 그림 11종 (해, 숯, 풀무, 천막, 깃발, 불길, 비구름, 돋보기, 금화, 돈자루, 별 픽셀 그림) | `lib/ui/event_card.dart` | 코드로 직접 그림(20단계) | 이 레포의 코드 | 맞음 |
+| 효과음 14개 더 (단계별 성공음 +1~+10, 심장 박동, 왕실 나팔, 판 실패, 사건 카드) | `assets/sfx/success_*.wav`, `heartbeat.wav`, `fanfare.wav`, `fail.wav`, `card.wav` | `tool/make_sfx.py`로 코드로 합성(22단계) | 이 레포의 코드 | 맞음 |
+| 배경음악 2곡 (잔잔한 대장간 곡, 왕실 주문 긴장 곡) | `assets/music/forge_calm.wav`, `assets/music/royal_tense.wav` | `tool/make_sfx.py`로 삼각파·네모파·잡음을 코드로 합성해 만든 반복 곡(22단계) | 이 레포의 코드 | 맞음 |
+| 파티클 연출 (불꽃, 성공 빛가루, 파괴 조각, 금화)과 +7 긴장 붉은 가장자리 | `lib/ui/forge_fx.dart` | 코드로 직접 그림(22단계) | 이 레포의 코드 | 맞음 |
+| 도감 화면 그림 (무기 그림자, 빈칸) | `lib/ui/screens/codex_screen.dart` | 코드로 직접 그림(21단계, 무기·부적·손님·사건 그림 재사용) | 이 레포의 코드 | 맞음 |
 | 글꼴 | (앱에 넣지 않음) | 기기 기본 글꼴(안드로이드 한글 글꼴)을 그대로 씀 | 앱에 싣는 파일 없음 | 맞음 |
 
 ## 바꾼 기록

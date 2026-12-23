@@ -5,7 +5,7 @@ import '../../settings/app_settings.dart';
 import '../palette.dart';
 import 'game_page.dart';
 
-/// 10. 설정 화면. 효과음과 진동을 켜고 끈다.
+/// 10. 설정 화면. 효과음, 배경음악, 진동을 켜고 끈다.
 ///
 /// 값은 [AppSettings]에 있고, 바꾸면 자동 저장(14단계)이 기기에 저장한다.
 /// 앱을 다시 켜도 고른 값이 남는다.
@@ -32,6 +32,13 @@ class SettingsScreen extends StatelessWidget {
                   // 켰을 때 바로 들려줘서 소리가 나는지 알 수 있게 한다.
                   if (v) SoundBoard.instance.play(Sfx.hammer);
                 },
+              ),
+              const SizedBox(height: 12),
+              _ToggleRow(
+                key: const ValueKey('setting-music'),
+                label: '배경음악',
+                value: settings.musicOn,
+                onChanged: (v) => settings.musicOn = v,
               ),
               const SizedBox(height: 12),
               _ToggleRow(
