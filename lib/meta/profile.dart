@@ -125,6 +125,27 @@ class Profile extends ChangeNotifier {
   int runsFinished = 0;
   int runsCleared = 0;
 
+  /// 튜토리얼(23단계: 첫 판 손님 3명이 한 줄씩 가르침)을 이미 봤는지.
+  /// 옛 저장 파일에는 이 값이 없으니, 판을 한 번이라도 끝냈으면 본 것으로 친다.
+  bool tutorialDone = false;
+
+  /// 새 판을 튜토리얼 판으로 열지. 아직 안 봤을 때만.
+  bool get wantsTutorial => !tutorialDone;
+
+  /// 튜토리얼을 봤다고 적는다(첫날 마감이나 판이 끝날 때).
+  void markTutorialDone() {
+    if (tutorialDone) return;
+    tutorialDone = true;
+    notifyListeners(); // 자동 저장이 듣고 기기에 남긴다.
+  }
+
+  /// 설정의 "튜토리얼 다시 보기": 다음 새 판에서 다시 가르친다.
+  void resetTutorial() {
+    if (!tutorialDone) return;
+    tutorialDone = false;
+    notifyListeners();
+  }
+
   /// 영구 강화 단계.
   final Map<Upgrade, int> _upgrades = {};
 
@@ -307,6 +328,7 @@ class Profile extends ChangeNotifier {
     'equipped': {for (final e in _equipped.entries) e.key.name: e.value},
     'equippedSkins': _equippedSkins.toList(),
     'codex': codex.toSave(),
+    'tutorialDone': tutorialDone,
   };
 
   /// 저장 값을 되살린다. 모르는 이름(빠진 강화·치장)은 건너뛴다.
@@ -316,6 +338,8 @@ class Profile extends ChangeNotifier {
     totalFame = i('totalFame');
     runsFinished = i('runsFinished');
     runsCleared = i('runsCleared');
+    // 값이 없는 옛 저장 파일: 판을 끝낸 적이 있으면 이미 익숙한 사람으로 본다.
+    tutorialDone = (json['tutorialDone'] as bool?) ?? runsFinished > 0;
     codex.loadSave((json['codex'] as Map?)?.cast<String, Object?>());
     _upgrades.clear();
     for (final e in ((json['upgrades'] as Map?) ?? const {}).entries) {
@@ -353,6 +377,7 @@ class Profile extends ChangeNotifier {
   /// 처음 상태로(테스트).
   void reset() {
     fame = totalFame = runsFinished = runsCleared = 0;
+    tutorialDone = false;
     _upgrades.clear();
     _unlockedCharms.clear();
     _ownedCosmetics.clear();

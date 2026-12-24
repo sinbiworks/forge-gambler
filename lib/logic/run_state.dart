@@ -8,6 +8,7 @@ import 'enhance_engine.dart';
 import 'enhance_table.dart';
 import 'forge_session.dart';
 import 'run_plan.dart';
+import 'tutorial.dart';
 
 /// 한 판을 어떤 규칙으로 할지. 모드 선택 화면에서 고른다.
 ///
@@ -59,6 +60,21 @@ class RunState {
   int get maxReputation => startReputation + perks.extraHearts;
 
   final RunMode mode;
+
+  /// 튜토리얼 판인지(23단계). 처음 하는 판이면 1일째 손님 셋이 한 줄씩 가르친다.
+  /// 영업 화면이 새 판을 열 때 명성 기록을 보고 정하고, 판 저장에 함께 넣는다.
+  bool tutorial = false;
+
+  /// 지금 카운터에 있는 손님이 할 튜토리얼 한 줄. 없으면 null.
+  String? get tutorialLine {
+    final s = session;
+    if (s == null || (s.offer == null && s.order == null)) return null;
+    return Tutorial.lineFor(
+      active: tutorial,
+      today: day,
+      customerNumber: s.customersSeenToday,
+    );
+  }
 
   /// 지금 며칠째인지. 1일부터 시작한다.
   int day = 1;
@@ -513,6 +529,8 @@ class RunSave {
       'eventSeen': run._eventSeen.toList(),
       // 도감(21단계): 이 판에서 가져 본 부적.
       'charmsSeen': run._charmsSeen.toList(),
+      // 튜토리얼(23단계). 없는 옛 저장 파일은 튜토리얼 없이 읽는다.
+      'tutorial': run.tutorial,
     };
   }
 
@@ -531,6 +549,7 @@ class RunSave {
               perks: RunPerks.fromSave((json['perks'] as Map?)?.cast()),
             )
             ..day = (json['day'] as num).toInt()
+            ..tutorial = (json['tutorial'] as bool?) ?? false
             ..charmCatalog = catalog;
       final session = ForgeSession(
         EnhanceEngine(table),

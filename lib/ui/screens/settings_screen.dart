@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../audio/sound_board.dart';
+import '../../save/auto_save.dart';
 import '../../settings/app_settings.dart';
 import '../palette.dart';
 import 'game_page.dart';
@@ -54,6 +55,9 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
+        // 튜토리얼(23단계)을 다음 새 판에서 다시 보기.
+        const _TutorialRow(),
+        const SizedBox(height: 20),
         const ComingSoonBox(note: '입력 지연 보정과 자동 망치 켜기도\n여기서 바꾸게 할 거예요'),
       ],
     );
@@ -104,6 +108,48 @@ class _ToggleRow extends StatelessWidget {
               value: value,
               onChanged: onChanged,
               activeThumbColor: Palette.forgeLight,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "튜토리얼 다시 보기" 한 줄. 누르면 다음 새 판 첫날에 손님들이 다시 가르친다.
+/// 이미 켜져 있으면(아직 안 봤으면) "다음 판에서 나와요"라고 보여 준다.
+class _TutorialRow extends StatelessWidget {
+  const _TutorialRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = AutoSave.instance.profile;
+    return ListenableBuilder(
+      listenable: profile,
+      builder: (context, _) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color: Palette.night,
+          border: Border.all(color: Palette.stoneDark, width: 3),
+        ),
+        child: Row(
+          children: [
+            const Expanded(
+              child: Text(
+                '튜토리얼',
+                style: TextStyle(color: Palette.text, fontSize: 16),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('setting-tutorial'),
+              onPressed: profile.tutorialDone ? profile.resetTutorial : null,
+              child: Text(
+                profile.tutorialDone ? '다시 보기' : '다음 새 판에서 나와요',
+                style: TextStyle(
+                  color: profile.tutorialDone ? Palette.forge : Palette.textDim,
+                  fontSize: 14,
+                ),
+              ),
             ),
           ],
         ),

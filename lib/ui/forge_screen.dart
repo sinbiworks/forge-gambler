@@ -100,6 +100,8 @@ class _ForgeScreenState extends State<ForgeScreen> {
       // 명성 상점 영구 강화(16단계): 시작 골드, 부적 칸, 하트, 성공 보정, 해금한 부적.
       final profile = AutoSave.instance.profile;
       _run.applyPerks(profile.perksFor(catalog));
+      // 튜토리얼(23단계): 아직 안 본 사람의 새 판이면 첫날 손님 셋이 가르친다.
+      _run.tutorial = profile.wantsTutorial;
       final perks = _run.perks;
       final session = ForgeSession(
         EnhanceEngine(table),
@@ -213,12 +215,20 @@ class _ForgeScreenState extends State<ForgeScreen> {
     // 비밀 금고 이자 같은 하루 정산을 한 번 한다(같은 날 두 번 불러도 한 번만).
     // 임대료(19단계)도 여기서 낸다.
     _run.closeDay();
+    _finishTutorial();
     AutoSave.instance.save(_run); // 다시 켜면 하루 정산 화면으로 온다.
     Navigator.pushReplacementNamed(context, Routes.daySummary, arguments: _run);
   }
 
+  /// 튜토리얼 판의 첫날이 끝나면(마감이든 판이 끝나든) 봤다고 적는다.
+  /// 다음 판부터는 손님이 가르치지 않는다.
+  void _finishTutorial() {
+    if (_run.tutorial) AutoSave.instance.profile.markTutorialDone();
+  }
+
   /// 평판 하트를 다 잃어 폐업했을 때: 판을 실패로 끝내고 결과 화면으로.
   void _endClosed() {
+    _finishTutorial();
     final outcome = _run.finishRun();
     Navigator.pushReplacementNamed(
       context,
@@ -233,6 +243,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
 
   /// 골드가 바닥나 더 영업할 수 없을 때: 판을 실패로 끝내고 결과 화면으로.
   void _endBroke() {
+    _finishTutorial();
     Navigator.pushReplacementNamed(
       context,
       Routes.result,
@@ -748,6 +759,9 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
                   _DayIntro(text: _dayIntroText()),
                 const SizedBox(height: 10),
                 _CustomerCard(session: _s),
+                // 튜토리얼(23단계): 첫 판 첫날 손님 셋이 한 줄씩 가르친다.
+                if (widget.run.tutorialLine case final line?)
+                  _TutorialBubble(text: line),
                 const SizedBox(height: 8),
                 // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
                 // 모루 그림이 그만큼 커지거나 작아진다.
@@ -1529,6 +1543,63 @@ class _CustomerCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 튜토리얼 말풍선(23단계). 손님 카드 바로 아래에 꼬리를 달고 한 줄로 뜬다.
+/// 손님이 하는 말처럼 보이게, 위쪽에 작은 삼각형(말풍선 꼬리)을 그린다.
+class _TutorialBubble extends StatelessWidget {
+  const _TutorialBubble({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey('tutorial-bubble'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 말풍선 꼬리: 손님 얼굴 쪽(왼쪽)을 가리킨다.
+        const Padding(
+          padding: EdgeInsets.only(left: 22),
+          child: CustomPaint(size: Size(12, 6), painter: _BubbleTail()),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          color: Palette.spark,
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              color: Palette.nightDeep,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 말풍선 꼬리(위를 향한 작은 삼각형).
+class _BubbleTail extends CustomPainter {
+  const _BubbleTail();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(size.width / 2, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Palette.spark);
+  }
+
+  @override
+  bool shouldRepaint(_BubbleTail oldDelegate) => false;
 }
 
 /// 모루 아래 큰 단계 숫자.
