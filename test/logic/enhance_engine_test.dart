@@ -34,7 +34,7 @@ class FixedRandom implements Random {
 
 void main() {
   group('확률표 파일', () {
-    test('기획안 표와 같은 값으로 +0~+10이 들어 있다', () {
+    test('기획안 표(24단계에서 +5~+9 파괴를 올림)대로 +0~+10이 들어 있다', () {
       final table = loadRealTable();
       expect(table.maxLevel, 10);
       expect(table.maxSuccess, 95);
@@ -49,11 +49,11 @@ void main() {
       expect(table.stepAt(0).cost, 2);
       expect(
         table.stepAt(5).odds,
-        const EnhanceOdds(success: 55, keep: 20, down: 20, destroy: 5),
+        const EnhanceOdds(success: 55, keep: 20, down: 18, destroy: 7),
       );
       expect(
         table.stepAt(9).odds,
-        const EnhanceOdds(success: 22, keep: 18, down: 35, destroy: 25),
+        const EnhanceOdds(success: 22, keep: 18, down: 30, destroy: 30),
       );
       expect(table.stepAt(9).cost, 15);
     });
@@ -233,7 +233,7 @@ void main() {
       expect(hot.heatBonusUsed, isTrue);
       expect(
         hot.odds,
-        const EnhanceOdds(success: 60, keep: 20, down: 20, destroy: 0),
+        const EnhanceOdds(success: 60, keep: 20, down: 18, destroy: 2),
       );
       expect(hot.outcome, EnhanceOutcome.success);
       expect(engine.failStreak, 0);
@@ -278,8 +278,8 @@ void main() {
       // +9 → +10: 성공 22, 유지 18, 하락 35, 파괴 25 (±1%p 안)
       expect(counts[EnhanceOutcome.success]! / n, closeTo(0.22, 0.01));
       expect(counts[EnhanceOutcome.keep]! / n, closeTo(0.18, 0.01));
-      expect(counts[EnhanceOutcome.down]! / n, closeTo(0.35, 0.01));
-      expect(counts[EnhanceOutcome.destroy]! / n, closeTo(0.25, 0.01));
+      expect(counts[EnhanceOutcome.down]! / n, closeTo(0.30, 0.01));
+      expect(counts[EnhanceOutcome.destroy]! / n, closeTo(0.30, 0.01));
     });
   });
 }

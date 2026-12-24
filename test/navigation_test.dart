@@ -160,7 +160,7 @@ void main() {
     final navRun = tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!;
     navRun.session!.changeGold(1000);
     var expectedGold = int.parse(goldAfterOrder) + 1000;
-    expect(textOf(tester, 'rent-today'), '오늘 밤 임대료 30골드');
+    expect(textOf(tester, 'rent-today'), '오늘 밤 임대료 40골드');
     // 손님을 다 받기 전에는 마감이 잠겨 있다.
     await tapText(tester, '마감');
     expect(onTop(ForgeScreen), findsOneWidget);
@@ -266,14 +266,14 @@ void main() {
     await tapText(tester, '일반 모드');
     await waitForForge(tester);
 
-    // 골드를 20으로 줄여 둔다(1일째 임대료 30골드를 못 낸다).
+    // 골드를 20으로 줄여 둔다(1일째 임대료 40골드를 못 낸다).
     final run = tester.widget<ForgeScreen>(onTop(ForgeScreen)).run!;
     run.session!.changeGold(20 - run.gold);
     await rejectRest(tester);
     await tapText(tester, '마감');
     expect(onTop(DaySummaryScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('evicted')), findsOneWidget);
-    expect(textOf(tester, 'day-rent-unpaid'), '30 못 냄');
+    expect(textOf(tester, 'day-rent-unpaid'), '40 못 냄');
     // 다음 날로는 갈 수 없고, 결과 보기만 남는다.
     expect(find.text('다음 날 영업'), findsNothing);
     expect(find.text('부적 상점'), findsNothing);
@@ -281,7 +281,7 @@ void main() {
     await tapText(tester, '결과 보기');
     expect(onTop(ResultScreen), findsOneWidget);
     expect(textOf(tester, 'result-title'), '실패…');
-    expect(textOf(tester, 'result-reason'), contains('임대료 30골드'));
+    expect(textOf(tester, 'result-reason'), contains('임대료 40골드'));
   });
 
   testWidgets('영업 중 홈을 누르면 한 번 묻고, 홈으로 가기를 누르면 홈으로 간다', (tester) async {

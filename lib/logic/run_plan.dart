@@ -6,7 +6,8 @@
 // - 3일차: 손님 3명, 기사 등장. 영업이 끝나면 떠돌이 상인 이벤트.
 // - 4일차: 손님 3명, 기사(와 해금된 특수 손님) 비중이 오른다.
 // - 5일차: 손님 2명 뒤에 왕실 주문(12단계).
-// - 날마다 하루 정산 때 대장간 임대료를 낸다: 30 → 50 → 80 → 120 → 170골드(19단계).
+// - 날마다 하루 정산 때 대장간 임대료를 낸다: 40 → 70 → 120 → 170 → 210골드
+//   (19단계에서 30 → 50 → 80 → 120 → 170으로 넣고, 24단계 밸런스 조정에서 올림).
 //   못 내면 판 실패. 하드 모드도 같고, 무한 모드는 5일째부터 하루 50골드씩 오른다.
 //
 // 순수 Dart 코드라 Flutter 없이 테스트할 수 있다. 숫자를 바꾸고 싶으면 이 파일의
@@ -105,21 +106,21 @@ class RunPlan {
     plans: [
       DayPlan(
         day: 1,
-        rent: 30,
+        rent: 40,
         customers: 3,
         weights: _earlyWeights,
         intro: '동네 주민과 모험가가 찾아와요',
       ),
       DayPlan(
         day: 2,
-        rent: 50,
+        rent: 70,
         customers: 3,
         weights: _earlyWeights,
         intro: '소문을 듣고 손님이 이어져요',
       ),
       DayPlan(
         day: 3,
-        rent: 80,
+        rent: 120,
         customers: 3,
         weights: _day3Weights,
         intro: '기사가 찾아오기 시작했어요',
@@ -127,14 +128,14 @@ class RunPlan {
       ),
       DayPlan(
         day: 4,
-        rent: 120,
+        rent: 170,
         customers: 3,
         weights: _lateWeights,
         intro: '어려운 주문이 늘어나요',
       ),
       DayPlan(
         day: 5,
-        rent: 170,
+        rent: 210,
         customers: 2,
         weights: _lateWeights,
         intro: '마지막 날, 손님 2명 뒤에 왕실 주문이 와요',
@@ -160,11 +161,11 @@ class RunPlan {
   static int endlessPenaltyPercent(int day) =>
       day < 5 ? 0 : min(200, (day - 4) * 10);
 
-  /// 무한 모드 [day]일째 임대료(19단계): 1~4일째는 5일 판과 같고(30·50·80·120),
-  /// 5일째 170부터 하루 50골드씩 오른다(6일째 220, 7일째 270 …). 24단계에서 다시 본다.
+  /// 무한 모드 [day]일째 임대료(19단계, 24단계 조정): 1~4일째는 5일 판과 같고(40·70·120·170),
+  /// 5일째는 5일 판 마지막 날 값(210)부터 하루 50골드씩 오른다(6일째 260, 7일째 310 …).
   static int endlessRent(int day) {
     if (day < 5) return standard.dayPlan(day).rent;
-    return 170 + (day - 5) * 50;
+    return standard.dayPlan(5).rent + (day - 5) * 50;
   }
 
   /// [day]일째 구성. 판이 끝난 뒤(또는 무한 모드에서 목록을 넘어가면) 마지막 날 구성을 쓴다.

@@ -196,15 +196,28 @@ void main() {
       final s = sessionWith(
         ['cat_paw'],
         rolls: [99],
-        orders: [adventurer(10, start: 6), adventurer(10, start: 6)],
+        orders: [adventurer(10, start: 5)],
       );
-      s.hammer(); // +6 파괴 → 하락(+5)
+      s.hammer(); // +5 → +6 시도에서 파괴 → 하락(+4)
       expect(s.hasWeapon, isTrue);
-      s.hammer(); // +5 파괴 → 이번엔 진짜 파괴
+      expect(s.level, 4);
+      // 같은 날 두 번째 파괴는 막지 못한다.
+      expect(s.charms.rescueDestroy(1, target: 6), DestroyRescue.none);
+      // 다음 날 다시 된다.
+      expect(s.charms.rescueDestroy(2, target: 6), DestroyRescue.catPaw);
+    });
+
+    test('고양이 발바닥: +7 이상을 노리는 시도의 파괴는 막지 못한다(24단계)', () {
+      final s = sessionWith(
+        ['cat_paw'],
+        rolls: [99],
+        orders: [adventurer(10, start: 6)],
+      );
+      s.hammer(); // +6 → +7 시도에서 파괴: 그대로 파괴
       expect(s.hasWeapon, isFalse);
       expect(s.lastRecord!.outcome, OrderOutcome.destroyed);
-      // 다음 날
-      expect(s.charms.rescueDestroy(2), DestroyRescue.catPaw);
+      // 오늘 쓰지 않았으니 +6까지 노리는 파괴는 아직 막아 준다.
+      expect(s.charms.rescueDestroy(1, target: 6), DestroyRescue.catPaw);
     });
 
     test('단골 장부: 동네 주민 보수만 +50%', () {
@@ -327,11 +340,11 @@ void main() {
   group('전설 부적', () {
     test('붉은 달: +7 이상을 노리는 시도에서 성공 +10%p, 파괴 +5%p', () {
       final s = sessionWith(['red_moon'], orders: [adventurer(10, start: 6)]);
-      // +6 기본 45/20/27/8 → 성공 +10(파괴 8, 하락 2 깎임) → 55/20/25/0
-      // → 파괴 +5(유지에서) → 55/15/25/5
+      // +6 기본 45/20/24/11 → 성공 +10(파괴에서 깎임) → 55/20/24/1
+      // → 파괴 +5(유지에서) → 55/15/24/6
       expect(
         s.nextOdds,
-        const EnhanceOdds(success: 55, keep: 15, down: 25, destroy: 5),
+        const EnhanceOdds(success: 55, keep: 15, down: 24, destroy: 6),
       );
       final low = sessionWith(['red_moon'], orders: [adventurer(10, start: 5)]);
       expect(

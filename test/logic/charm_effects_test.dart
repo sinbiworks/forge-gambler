@@ -175,16 +175,16 @@ void main() {
       final s = sessionWith(['iron_chain']);
       expect(
         s.nextOdds,
-        const EnhanceOdds(success: 55, keep: 30, down: 10, destroy: 5),
+        const EnhanceOdds(success: 55, keep: 29, down: 9, destroy: 7),
       );
     });
 
     test('담금질 기름: +4~+6을 노릴 때만 파괴 -3%p', () {
       final s = sessionWith(['quench_oil'], rolls: [0]);
-      expect(s.nextOdds!.destroy, 2); // +6을 노림
+      expect(s.nextOdds!.destroy, 4); // +6을 노림(확률표 7 - 3)
       expect(s.nextOdds!.keep, 23);
       s.hammer(); // +6
-      expect(s.nextOdds!.destroy, 8); // +7을 노림: 그대로
+      expect(s.nextOdds!.destroy, 11); // +7을 노림: 그대로
     });
 
     test('수상한 계약서: 보수 +30%, 위약금 +50%', () {
@@ -251,14 +251,14 @@ void main() {
       expect(s.nextOdds!.success, 60);
     });
 
-    test('불붙은 숯: 퍼펙트 3연속이면 다음 시도 파괴 0%, 한 번 쓰면 사라진다', () {
+    test('불붙은 숯: 퍼펙트 2연속이면 다음 시도 파괴 0%, 한 번 쓰면 사라진다(24단계 3 → 2)', () {
       final s = sessionWith(['burning_coal'], rolls: [60]);
-      expect(s.charms.armShieldIfEarned(2), isFalse);
-      expect(s.charms.armShieldIfEarned(3), isTrue);
+      expect(s.charms.armShieldIfEarned(1), isFalse);
+      expect(s.charms.armShieldIfEarned(2), isTrue);
       expect(s.nextOdds!.destroy, 0);
-      expect(s.nextOdds!.keep, 25);
+      expect(s.nextOdds!.keep, 27);
       s.hammer(); // 유지
-      expect(s.nextOdds!.destroy, 5);
+      expect(s.nextOdds!.destroy, 7);
     });
 
     test('왕의 서약: 왕실 주문이 아니면 보수·위약금이 그대로', () {
@@ -344,8 +344,15 @@ void main() {
       expect(safe.lastResult!.outcome, EnhanceOutcome.keep);
     });
 
-    test('별똥별: 매일 첫 시도는 반드시 성공', () {
-      final s = sessionWith(['shooting_star'], rolls: [99, 99]);
+    test('별똥별: 매일 +8 이상을 노리는 첫 시도는 반드시 성공(24단계)', () {
+      // +6을 노리는 시도에는 쓰이지 않는다(예전에는 +0 → +1 같은 첫 시도에 쓰여 약했다).
+      final low = sessionWith(['shooting_star']);
+      expect(low.nextOdds, isNot(EnhanceOdds.guaranteed));
+      final s = sessionWith(
+        ['shooting_star'],
+        rolls: [99, 99],
+        orders: [adventurer(start: 7, target: 9)],
+      );
       expect(s.nextOdds, EnhanceOdds.guaranteed);
       s.hammer();
       expect(s.lastResult!.outcome, EnhanceOutcome.success);

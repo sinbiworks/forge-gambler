@@ -8,10 +8,10 @@
     { "from": 2, "success": 85, "keep": 15, "down": 0,  "destroy": 0,  "cost": 3 },
     { "from": 3, "success": 75, "keep": 20, "down": 5,  "destroy": 0,  "cost": 4 },
     { "from": 4, "success": 65, "keep": 20, "down": 15, "destroy": 0,  "cost": 5 },
-    { "from": 5, "success": 55, "keep": 20, "down": 20, "destroy": 5,  "cost": 6 },
-    { "from": 6, "success": 45, "keep": 20, "down": 27, "destroy": 8,  "cost": 8 },
-    { "from": 7, "success": 38, "keep": 20, "down": 30, "destroy": 12, "cost": 10 },
-    { "from": 8, "success": 30, "keep": 20, "down": 33, "destroy": 17, "cost": 12 },
-    { "from": 9, "success": 22, "keep": 18, "down": 35, "destroy": 25, "cost": 15 }
+    { "from": 5, "success": 55, "keep": 20, "down": 18, "destroy": 7,  "cost": 6 },
+    { "from": 6, "success": 45, "keep": 20, "down": 24, "destroy": 11, "cost": 8 },
+    { "from": 7, "success": 38, "keep": 20, "down": 25, "destroy": 17, "cost": 10 },
+    { "from": 8, "success": 30, "keep": 20, "down": 28, "destroy": 22, "cost": 12 },
+    { "from": 9, "success": 22, "keep": 18, "down": 30, "destroy": 30, "cost": 15 }
   ]
 }

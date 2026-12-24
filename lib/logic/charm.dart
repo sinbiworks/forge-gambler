@@ -289,7 +289,7 @@ class Charm {
   //   - 반올림은 0에서 먼 쪽으로(7.5 → 8, -1.5 → -2).
   //   - 대가로 붙은 나쁜 수치(흑철 모루의 비용 +2, 도박왕의 반지의 파괴 20% 같은 것)는 그대로 둔다.
   //   - 조건 값(언제 켜지는지: '+7 이상', '실패 2번')도 그대로 둔다.
-  //   - 작을수록 좋은 조건(불붙은 숯의 '퍼펙트 3연속')은 1.5로 나눈다(3 → 2).
+  //   - 작을수록 좋은 조건(불붙은 숯의 '퍼펙트 2연속')은 1.5로 나눈다(2 → 1, 3이면 2).
   //   - 수치가 없는 부적(굵은 장갑, 별똥별 같은 켜고 끄는 효과)은 강화할 수 없다.
 
   /// 효과 종류마다 강화할 값 이름과 방법. 여기 없는 종류·값은 강화해도 그대로다.
@@ -594,7 +594,8 @@ class CharmLoadout {
   int _orderAttempts = 0; // 기름 먹인 숫돌: 지금 주문에서 두드린 횟수
   bool _lastWasKeep = false; // 행운의 편자: 바로 전 결과가 유지였는지
   bool _shieldArmed = false; // 불붙은 숯: 다음 시도 파괴 0%가 걸려 있는지
-  int _lastAttemptDay = 0; // 별똥별: 마지막으로 두드린 날
+  int _lastAttemptDay = 0; // 덜 마른 장작: 마지막으로 두드린 날
+  int _starDay = 0; // 별똥별: 반드시 성공을 마지막으로 쓴 날(24단계)
   int _undoUsed = 0; // 시간의 모래: 이번 판에 되돌린 횟수
 
   /// 지금 끼운 부적(왼쪽 칸부터).
@@ -899,9 +900,12 @@ class CharmLoadout {
   }) {
     final target = level + 1;
     if (target > maxLevel) return null;
-    if (_hasEffect(CharmEffectType.dailyFirstGuarantee) &&
-        _lastAttemptDay != day) {
-      return '별똥별';
+    // 별똥별(24단계에서 바꿈): 매일 fromTarget 이상을 노리는 첫 시도는 반드시 성공.
+    // 예전에는 '매일 첫 시도'라 +0 → +1(원래 95%)에 쓰여 전설인데도 거의 쓸모가 없었다.
+    if (_starDay != day) {
+      for (final e in _effects(CharmEffectType.dailyFirstGuarantee)) {
+        if (target >= e.intParam('fromTarget', 1)) return '별똥별';
+      }
     }
     if (heatFull) {
       for (final e in _effects(CharmEffectType.heatGuarantee)) {
@@ -919,7 +923,15 @@ class CharmLoadout {
   /// 시도가 끝나면 부른다. 식은 물통 횟수, 주사위, 첫 망치질, 편자, 숯 보호, 날을 정리한다.
   /// [success]: 이번 시도가 (부적 적용 뒤) 성공이었는지. [keep]: 유지였는지.
   /// [day]: 시도한 날(별똥별의 '매일 첫 시도'를 센다).
-  void afterAttempt({required bool success, bool keep = false, int day = 0}) {
+  ///
+  /// [guaranteed]: 이번 시도가 부적의 '반드시 성공'이었는지. 별똥별이었으면 오늘 쓴 것으로 적는다.
+  void afterAttempt({
+    required bool success,
+    bool keep = false,
+    int day = 0,
+    String? guaranteed,
+  }) {
+    if (guaranteed == '별똥별') _starDay = day;
     _orderAttempts++;
     _lastWasKeep = keep;
     _shieldArmed = false;
@@ -970,6 +982,7 @@ class CharmLoadout {
     lastWasKeep: _lastWasKeep,
     shieldArmed: _shieldArmed,
     lastAttemptDay: _lastAttemptDay,
+    starDay: _starDay,
   );
 
   // ───────────────────────── 자동 저장(14단계) ─────────────────────────
@@ -990,6 +1003,7 @@ class CharmLoadout {
     'lastWasKeep': _lastWasKeep,
     'shieldArmed': _shieldArmed,
     'lastAttemptDay': _lastAttemptDay,
+    'starDay': _starDay,
     'undoUsed': _undoUsed,
     'curses': [for (final c in _curses) c.id],
   };
@@ -1022,6 +1036,8 @@ class CharmLoadout {
     _lastWasKeep = json['lastWasKeep'] as bool? ?? false;
     _shieldArmed = json['shieldArmed'] as bool? ?? false;
     _lastAttemptDay = i('lastAttemptDay');
+    // 옛 저장 파일에는 없다: 예전 별똥별은 '마지막으로 두드린 날'을 썼으니 그 값으로 읽는다.
+    _starDay = (json['starDay'] as num?)?.toInt() ?? _lastAttemptDay;
     _undoUsed = i('undoUsed');
   }
 
@@ -1037,6 +1053,7 @@ class CharmLoadout {
     _lastWasKeep = memo.lastWasKeep;
     _shieldArmed = memo.shieldArmed;
     _lastAttemptDay = memo.lastAttemptDay;
+    _starDay = memo.starDay;
   }
 
   /// 성공했을 때 쌍둥이 불꽃으로 한 단계 더 오르는지 굴린다.
@@ -1051,14 +1068,19 @@ class CharmLoadout {
 
   /// [day]일째에 무기가 파괴됐을 때, 부적이 막아 주는지 확인하고 횟수를 쓴다.
   /// 순서: 고양이 발바닥(하루 1번) → 불사조의 재(판당 1번).
-  DestroyRescue rescueDestroy(int day) {
+  ///
+  /// [target]: 파괴된 시도가 노리던 단계. 고양이 발바닥은 maxTarget까지만 막는다(24단계:
+  /// 일반 30골드인데 기사·왕실 주문까지 매일 막아 줘서 전설 불사조의 재보다 셌다).
+  DestroyRescue rescueDestroy(int day, {int target = 1}) {
     if (_catPawDay != day) {
       _catPawDay = day;
       _catPawUsedToday = 0;
     }
     var catLimit = 0;
     for (final e in _effects(CharmEffectType.destroyToDown)) {
-      catLimit += e.intParam('perDay', 1);
+      if (target <= e.intParam('maxTarget', 10)) {
+        catLimit += e.intParam('perDay', 1);
+      }
     }
     if (_catPawUsedToday < catLimit) {
       _catPawUsedToday++;
@@ -1178,6 +1200,7 @@ class LoadoutMemo {
     required this.lastWasKeep,
     required this.shieldArmed,
     required this.lastAttemptDay,
+    required this.starDay,
   });
 
   final int catPawDay;
@@ -1190,4 +1213,5 @@ class LoadoutMemo {
   final bool lastWasKeep;
   final bool shieldArmed;
   final int lastAttemptDay;
+  final int starDay;
 }

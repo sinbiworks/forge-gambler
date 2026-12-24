@@ -36,12 +36,13 @@
       "name": "고양이 발바닥",
       "glyph": "발",
       "rarity": "common",
-      "text": "하루 첫 파괴를 하락으로 바꿔요",
-      "empoweredText": "하루 2번까지 파괴를 하락으로 바꿔요",
+      "text": "+6까지 노리는 시도에서 하루 첫 파괴를 하락으로 바꿔요",
+      "empoweredText": "+6까지 노리는 시도에서 하루 2번까지 파괴를 하락으로 바꿔요",
       "effects": [
         {
           "type": "destroyToDown",
-          "perDay": 1
+          "perDay": 1,
+          "maxTarget": 6
         }
       ]
     },
@@ -504,12 +505,12 @@
       "glyph": "불",
       "rarity": "epic",
       "locked": true,
-      "text": "퍼펙트 3연속마다 다음 시도 파괴 0%",
-      "empoweredText": "퍼펙트 2연속마다 다음 시도 파괴 0%",
+      "text": "퍼펙트 2연속마다 다음 시도 파괴 0%",
+      "empoweredText": "퍼펙트 1번마다 다음 시도 파괴 0%",
       "effects": [
         {
           "type": "comboShield",
-          "streak": 3
+          "streak": 2
         }
       ]
     },
@@ -603,10 +604,11 @@
       "glyph": "별",
       "rarity": "legendary",
       "locked": true,
-      "text": "매일 첫 시도는 반드시 성공",
+      "text": "매일 +8 이상을 노리는 첫 시도는 반드시 성공",
       "effects": [
         {
-          "type": "dailyFirstGuarantee"
+          "type": "dailyFirstGuarantee",
+          "fromTarget": 8
         }
       ]
     }

@@ -781,7 +781,7 @@ class ForgeSession {
       }
     } else if (outcome == EnhanceOutcome.destroy) {
       final down = raw.fromLevel > 0 ? raw.fromLevel - 1 : 0;
-      switch (charms.rescueDestroy(_day)) {
+      switch (charms.rescueDestroy(_day, target: raw.fromLevel + 1)) {
         case DestroyRescue.catPaw:
           outcome = EnhanceOutcome.down;
           toLevel = down;
@@ -816,6 +816,7 @@ class ForgeSession {
       success: outcome == EnhanceOutcome.success,
       keep: outcome == EnhanceOutcome.keep,
       day: _day,
+      guaranteed: guarantee,
     );
 
     final result = AttemptResult(

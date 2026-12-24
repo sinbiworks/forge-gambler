@@ -152,9 +152,9 @@ void main() {
       expect(paramOf(dice, CharmEffectType.dice, 'max'), 15);
     });
 
-    test('작을수록 좋은 조건은 1.5로 나눈다(불붙은 숯: 퍼펙트 3연속 → 2연속)', () {
+    test('작을수록 좋은 조건은 1.5로 나눈다(불붙은 숯: 퍼펙트 2연속 → 1번)', () {
       final coal = charm('burning_coal').empower();
-      expect(paramOf(coal, CharmEffectType.comboShield, 'streak'), 2);
+      expect(paramOf(coal, CharmEffectType.comboShield, 'streak'), 1);
     });
 
     test('횟수도 1.5배를 반올림한다(판당 1번 → 2번, 판당 2번 → 3번)', () {

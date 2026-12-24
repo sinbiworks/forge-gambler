@@ -226,7 +226,7 @@ void main() {
 
     test('금 간 모루: +4 이상을 노릴 때 파괴 +2%p', () {
       final s = sessionWith(['cracked_anvil']);
-      expect(s.nextOdds!.destroy, 7);
+      expect(s.nextOdds!.destroy, 9); // 확률표 +5→+6 파괴 7 + 2
       final low = sessionWith(
         ['cracked_anvil'],
         orders: [adventurer(start: 1, target: 3)],
@@ -263,16 +263,16 @@ void main() {
       expect(s.timing.comboCap, 0);
     });
 
-    test('헐거운 집게: 유지 3%p가 하락으로', () {
+    test('헐거운 집게: 유지 5%p가 하락으로(24단계 3 → 5)', () {
       expect(
         sessionWith(['loose_tongs']).nextOdds,
-        const EnhanceOdds(success: 55, keep: 17, down: 23, destroy: 5),
+        const EnhanceOdds(success: 55, keep: 15, down: 23, destroy: 7),
       );
     });
 
-    test('덜 마른 장작: 매일 첫 시도만 성공 -10%p', () {
+    test('덜 마른 장작: 매일 첫 시도만 성공 -20%p(24단계 -10 → -20)', () {
       final s = sessionWith(['damp_firewood']);
-      expect(s.nextOdds!.success, 45);
+      expect(s.nextOdds!.success, 35);
       s.hammer(); // 굴림 0 → 성공
       final plain = sessionWith([], orders: [adventurer(start: 6)]);
       expect(s.nextOdds!.success, plain.nextOdds!.success);

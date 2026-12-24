@@ -1,9 +1,9 @@
 {
-  "_설명": "하드 모드 제약(대가) 20종(17단계, docs/CHARMS.md 4절). 하드 모드에서 부적을 살 때마다 하나씩 붙고 판이 끝날 때까지 남는다. weight는 light(가벼움, 일반 부적)·medium(중간, 희귀)·heavy(무거움, 에픽)·severe(아주 무거움, 전설). effects는 부적과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓰고, 대부분 부적 효과의 반대(음수 값)다. 숫자는 처음 값이고 24단계에서 다시 본다.",
+  "_설명": "하드 모드 제약(대가) 20종(17단계, docs/CHARMS.md 4절). 하드 모드에서 부적을 살 때마다 하나씩 붙고 판이 끝날 때까지 남는다. weight는 light(가벼움, 일반 부적)·medium(중간, 희귀)·heavy(무거움, 에픽)·severe(아주 무거움, 전설). effects는 부적과 같은 효과 종류(lib/logic/charm.dart의 CharmEffectType)를 쓰고, 대부분 부적 효과의 반대(음수 값)다. 숫자는 24단계 밸런스 조정에서 tool/run_sim.dart로 무게를 재어 맞췄다.",
   "curses": [
     {"id": "dull_chisel", "name": "무딘 정", "glyph": "정", "weight": "light", "text": "퍼펙트 판정 폭 -15%",
      "effects": [{"type": "perfectWidth", "percent": -15}]},
-    {"id": "pricey_coal", "name": "비싼 숯값", "glyph": "숯", "weight": "light", "text": "망치질 비용 +1골드",
+    {"id": "pricey_coal", "name": "비싼 숯값", "glyph": "숯", "weight": "medium", "text": "망치질 비용 +1골드",
      "effects": [{"type": "costDelta", "value": 1}]},
     {"id": "picky_villager", "name": "깐깐한 주민", "glyph": "주", "weight": "light", "text": "동네 주민 보수 -15%",
      "effects": [{"type": "payPercent", "percent": -15, "customer": "villager"}]},
@@ -14,9 +14,9 @@
     {"id": "stingy_guest", "name": "짠 손님", "glyph": "짠", "weight": "light", "text": "팁 -20%",
      "effects": [{"type": "tipPercent", "percent": -20}]},
 
-    {"id": "cracked_anvil", "name": "금 간 모루", "glyph": "금", "weight": "medium", "text": "+4 이상을 노리는 시도에서 파괴 +2%p",
+    {"id": "cracked_anvil", "name": "금 간 모루", "glyph": "금", "weight": "heavy", "text": "+4 이상을 노리는 시도에서 파괴 +2%p",
      "effects": [{"type": "highTargetGamble", "fromTarget": 4, "success": 0, "destroy": 2}]},
-    {"id": "hasty_gauge", "name": "성급한 게이지", "glyph": "급", "weight": "medium", "text": "타이밍 게이지가 15% 빨라져요",
+    {"id": "hasty_gauge", "name": "성급한 게이지", "glyph": "급", "weight": "light", "text": "타이밍 게이지가 15% 빨라져요",
      "effects": [{"type": "gaugeSlow", "percent": -15}]},
     {"id": "tax_collector", "name": "세금 징수관", "glyph": "세", "weight": "medium", "text": "하루 정산 때 가진 골드의 10%를 내요",
      "effects": [{"type": "dailyTax", "percent": 10}]},
@@ -33,10 +33,10 @@
      "effects": [{"type": "destroyPenaltyFactor", "factor": 2}]},
     {"id": "broken_flow", "name": "끊긴 흐름", "glyph": "끊", "weight": "heavy", "text": "퍼펙트 연속 보너스가 없어져요",
      "effects": [{"type": "comboDisabled"}]},
-    {"id": "loose_tongs", "name": "헐거운 집게", "glyph": "집", "weight": "heavy", "text": "하락 확률 +3%p (유지에서 가져와요)",
-     "effects": [{"type": "keepToDown", "points": 3}]},
-    {"id": "damp_firewood", "name": "덜 마른 장작", "glyph": "장", "weight": "heavy", "text": "매일 첫 시도 성공 -10%p",
-     "effects": [{"type": "dailyFirstBonus", "bonus": -10}]},
+    {"id": "loose_tongs", "name": "헐거운 집게", "glyph": "집", "weight": "heavy", "text": "하락 확률 +5%p (유지에서 가져와요)",
+     "effects": [{"type": "keepToDown", "points": 5}]},
+    {"id": "damp_firewood", "name": "덜 마른 장작", "glyph": "장", "weight": "medium", "text": "매일 첫 시도 성공 -20%p",
+     "effects": [{"type": "dailyFirstBonus", "bonus": -20}]},
 
     {"id": "broken_slot", "name": "깨진 슬롯", "glyph": "깨", "weight": "severe", "text": "부적 칸 1칸이 잠겨요 (이 판 동안)",
      "effects": [{"type": "lockSlot", "count": 1}]},

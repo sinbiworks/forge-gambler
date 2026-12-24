@@ -137,7 +137,7 @@ class RunState {
   //
   // 하루 정산 때 대장간 임대료를 낸다. 임대료는 날마다 오른다(run_plan.dart의 [DayPlan.rent]).
   // 가진 골드가 모자라면 대장간에서 쫓겨나고, 그 판은 실패로 끝난다.
-  // 일반·하드 모드는 30 → 50 → 80 → 120 → 170골드, 무한 모드는 5일째부터 하루 50골드씩 오른다.
+  // 일반·하드 모드는 40 → 70 → 120 → 170 → 210골드(24단계 조정), 무한 모드는 5일째부터 하루 50골드씩 오른다.
 
   /// 오늘 밤(하루 정산 때) 낼 임대료.
   int get rentToday => todayPlan.rent;
@@ -275,7 +275,16 @@ class RunState {
     final RunOutcome outcome;
     if (isEvicted) {
       // 임대료를 못 냈으면 왕실 주문을 넘겼어도 실패다(19단계). 평판은 바꾸지 않는다.
-      outcome = RunOutcome(success: false, reason: evictedReason);
+      // 왕실 주문에 실패한 뒤 위약금 때문에 임대료를 못 낸 판이 많다(24단계 시뮬레이터).
+      // 그때는 진짜 까닭인 왕실 주문 실패를 먼저 보여 준다.
+      final royalFailed =
+          record != null && record.outcome != OrderOutcome.delivered;
+      outcome = RunOutcome(
+        success: false,
+        reason: royalFailed
+            ? '${_royalFailText(record)}\n위약금을 물고 나니 마지막 밤 임대료도 모자랐어요'
+            : evictedReason,
+      );
     } else if (record == null && isClosed) {
       // 왕실 주문 전에 평판 0으로 폐업한 판.
       outcome = const RunOutcome(success: false, reason: closedReason);
@@ -292,15 +301,16 @@ class RunState {
       );
     } else {
       reputation = max(0, reputation - 1);
-      outcome = RunOutcome(
-        success: false,
-        reason: record.outcome == OrderOutcome.destroyed
-            ? '왕실 주문 무기가 +${record.level}에서 부서졌어요'
-            : '왕실 주문을 끝내지 못했어요',
-      );
+      outcome = RunOutcome(success: false, reason: _royalFailText(record));
     }
     return _outcome = outcome;
   }
+
+  /// 왕실 주문에 실패한 까닭 한 줄.
+  static String _royalFailText(OrderRecord record) =>
+      record.outcome == OrderOutcome.destroyed
+      ? '왕실 주문 무기가 +${record.level}에서 부서졌어요'
+      : '왕실 주문을 끝내지 못했어요';
 
   /// 하루를 넘긴다. 마지막 날 다음으로는 넘어가지 않는다.
   /// 떠돌이 상인을 만나지 않고 넘어가면 그 상인은 떠난다.
