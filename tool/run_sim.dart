@@ -107,6 +107,10 @@ void main(List<String> args) {
       '${(s.destroys / o.runs).toStringAsFixed(2).padLeft(6)}   '
       '${(s.endGold / o.runs).toStringAsFixed(0).padLeft(6)}',
     );
+    print(
+      '     왕실 규칙별 성공률: '
+      '${RoyalRule.values.map((r) => '${r.label} ${(s.royalRate(r) * 100).toStringAsFixed(1)}%').join(' · ')}',
+    );
   }
 }
 
@@ -119,6 +123,14 @@ class SimStats {
   int broke = 0; // 골드가 바닥나 더 영업할 수 없음
   int destroys = 0;
   int endGold = 0;
+
+  /// 왕실 특수 규칙별로 끝까지 해 본 횟수와 납품한 횟수.
+  final Map<RoyalRule, int> royalTried = {};
+  final Map<RoyalRule, int> royalDelivered = {};
+
+  /// 규칙 [r]이 붙은 왕실 주문을 납품한 비율(0~1). 한 번도 안 나왔으면 0.
+  double royalRate(RoyalRule r) =>
+      (royalDelivered[r] ?? 0) / max(1, royalTried[r] ?? 0);
 }
 
 SimStats simulate(
@@ -147,6 +159,15 @@ SimStats simulate(
     }
     stats.destroys += _lastDestroys;
     stats.endGold += _lastGold;
+    // 왕실 주문까지 간 판이면 어떤 규칙이었고 해냈는지 적는다.
+    final royal = lastRun?.session?.royalRecord;
+    final rule = royal?.order.royalRule;
+    if (royal != null && rule != null) {
+      stats.royalTried.update(rule, (n) => n + 1, ifAbsent: () => 1);
+      if (royal.outcome == OrderOutcome.delivered) {
+        stats.royalDelivered.update(rule, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
   }
   return stats;
 }

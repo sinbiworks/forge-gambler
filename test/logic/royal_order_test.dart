@@ -132,24 +132,27 @@ void main() {
   });
 
   group('특수 규칙', () {
-    test('시도 비용 2배: 왕실 주문을 두드리는 동안만 2배', () {
+    test('시도 비용 3배: 왕실 주문을 두드리는 동안만 3배', () {
       final s = atRoyal(royalWith(RoyalRule.doubleCost));
       final normal = table.stepAt(0).cost;
       s.acceptOffer();
-      expect(s.nextCost, normal * 2);
+      expect(s.nextCost, normal * 3);
       final before = s.gold;
       s.hammer();
-      expect(before - s.gold, normal * 2);
+      expect(before - s.gold, normal * 3);
     });
 
-    test('하락 대신 파괴: 하락 확률이 통째로 파괴로 간다', () {
-      final s = atRoyal(royalWith(RoyalRule.downToDestroy, startLevel: 2));
+    test('하락 대신 파괴: +7부터 하락 확률이 통째로 파괴로 간다', () {
+      // 그보다 낮은 +5에서는 보통처럼 하락한다(확률표 그대로).
+      final low = atRoyal(royalWith(RoyalRule.downToDestroy, startLevel: 5));
+      low.acceptOffer();
+      expect(low.nextOdds!.down, table.stepAt(5).odds.down);
+      expect(low.nextOdds!.destroy, table.stepAt(5).odds.destroy);
+
+      // +7 → +8 기본: 성공 38 · 유지 20 · 하락 25 · 파괴 17.
+      final s = atRoyal(royalWith(RoyalRule.downToDestroy, startLevel: 7));
       s.acceptOffer();
-      // +5 → +6 기본: 성공 55 · 유지 20 · 하락 20 · 파괴 5.
-      while (s.level < 5) {
-        s.hammer(bonus: 100);
-      }
-      final base = table.stepAt(5).odds;
+      final base = table.stepAt(7).odds;
       final odds = s.nextOdds!;
       expect(odds.down, 0);
       expect(odds.destroy, base.destroy + base.down);
@@ -185,10 +188,28 @@ void main() {
       expect(s.bonusFor(grade(TimingGrade.miss)), -3 - 10);
     });
 
-    test('다른 규칙이나 보통 손님은 타이밍 보정을 바꾸지 않는다', () {
+    test('판정 창 절반: 빗나감만 10%p를 더 빼고, 나머지 판정은 그대로', () {
       final s = atRoyal(royalWith(RoyalRule.halfWindow));
       s.acceptOffer();
+      expect(s.bonusFor(grade(TimingGrade.perfect)), 8);
       expect(s.bonusFor(grade(TimingGrade.good)), 4);
+      expect(s.bonusFor(grade(TimingGrade.normal)), 0);
+      expect(s.bonusFor(grade(TimingGrade.miss)), -3 - 10);
+    });
+
+    test('다른 규칙은 타이밍 보정을 바꾸지 않는다', () {
+      final s = atRoyal(royalWith(RoyalRule.doubleCost));
+      s.acceptOffer();
+      expect(s.bonusFor(grade(TimingGrade.good)), 4);
+      expect(s.bonusFor(grade(TimingGrade.miss)), -3);
+    });
+
+    test('규칙 이름과 설명이 실제 수치와 맞는다', () {
+      expect(RoyalRule.downToDestroy.description, contains('+7부터'));
+      expect(RoyalRule.halfWindow.description, contains('10%p'));
+      expect(RoyalRule.doubleCost.label, '시도 비용 3배');
+      expect(RoyalRule.doubleCost.description, contains('3배'));
+      expect(RoyalRule.perfectOnly.label, contains('-10%p'));
     });
   });
 
@@ -246,7 +267,7 @@ void main() {
     test('왕실 주문이 파괴되면 실패, 까닭에 부서진 단계가 나온다', () {
       final s = atRoyal(royalWith(RoyalRule.downToDestroy, startLevel: 2));
       s.acceptOffer();
-      // 하락이 모두 파괴가 되니, 보정 없이 두드리면 +8 전에 거의 반드시 부서진다.
+      // 보정 없이 두드리면 +8 전에 자주 부서진다(+7부터는 하락도 파괴가 된다).
       for (var i = 0; i < 500 && s.order != null; i++) {
         if (s.isAtDecision) {
           s.giveUp(); // 드물게 +8에 닿으면 포기로 실패를 만든다.

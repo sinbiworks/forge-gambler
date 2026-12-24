@@ -455,8 +455,10 @@ class ForgeSession {
   int get nextCost {
     if (_level >= table.maxLevel) return 0;
     final cost = charms.adjustCost(table.stepAt(_level).cost);
-    // 왕실 주문 특수 규칙 "시도 비용 2배".
-    return royalRuleNow == RoyalRule.doubleCost ? cost * 2 : cost;
+    // 왕실 주문 특수 규칙 "시도 비용 3배".
+    return royalRuleNow == RoyalRule.doubleCost
+        ? cost * RoyalRule.costFactor
+        : cost;
   }
 
   /// 다음 시도에 쓰일 확률(열기 게이지 보너스 포함). 화면의 확률 막대에 쓴다.
@@ -477,7 +479,8 @@ class ForgeSession {
   );
 
   /// 확률 모양을 바꾸는 부적(쇠사슬, 담금질 기름, 불붙은 숯, 용의 숨결, 별똥별)을 넣는다.
-  /// 왕실 주문 "하락 대신 파괴"는 부적이 모양을 바꾼 뒤에 하락 확률을 통째로 파괴로 옮긴다.
+  /// 왕실 주문 "하락 대신 파괴"는 부적이 모양을 바꾼 뒤에, 무기가 +7 이상이면
+  /// 하락 확률을 통째로 파괴로 옮긴다.
   EnhanceOdds _adjustOdds(EnhanceOdds odds) {
     final adjusted = charms.adjustOdds(
       odds,
@@ -486,7 +489,9 @@ class ForgeSession {
       heatFull: engine.isHeatFull,
       maxLevel: table.maxLevel,
     );
-    if (royalRuleNow != RoyalRule.downToDestroy || adjusted.down == 0) {
+    if (royalRuleNow != RoyalRule.downToDestroy ||
+        _level < RoyalRule.destroyFromLevel ||
+        adjusted.down == 0) {
       return adjusted;
     }
     return EnhanceOdds(
@@ -498,11 +503,15 @@ class ForgeSession {
   }
 
   /// 타이밍 판정 [t]가 실제로 주는 성공 보정(%p).
-  /// 왕실 주문 "퍼펙트가 아니면 -10%p"면 퍼펙트가 아닌 판정에서 10%p를 더 뺀다.
+  /// 왕실 주문 "퍼펙트가 아니면 -10%p"면 퍼펙트가 아닌 판정에서 10%p를 더 빼고,
+  /// "판정 창 절반"이면 빗나감에서 10%p를 더 뺀다.
   int bonusFor(TimingResult t) {
     if (royalRuleNow == RoyalRule.perfectOnly &&
         t.grade != TimingGrade.perfect) {
       return t.bonus - RoyalRule.perfectOnlyPenalty;
+    }
+    if (royalRuleNow == RoyalRule.halfWindow && t.grade == TimingGrade.miss) {
+      return t.bonus - RoyalRule.halfWindowMissPenalty;
     }
     return t.bonus;
   }

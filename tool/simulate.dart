@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:forge_gambler/logic/customer.dart' show RoyalRule;
 import 'package:forge_gambler/logic/enhance_engine.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/run_plan.dart';
@@ -104,8 +105,10 @@ void _printTimingTable(EnhanceTable table, _Options options) {
 // - 1~2일차 손님 3명: 동네 주민(+3~+4)과 모험가(+5~+6) 반반
 // - 3~4일차 손님 3명: 주민, 모험가, 기사(+7) 각 1/3
 // - 5일차: 3~4일차 손님 2명 뒤 왕실 주문(+8). 특수 규칙 4가지 중 하나가 무작위로 붙는다(12단계):
-//   하락 대신 파괴는 확률을 그대로 바꾸고, 판정 창 절반은 타이밍 보정 -4%p,
-//   퍼펙트가 아니면 -10%p는 보정이 +8 미만이면 -10%p로 어림한다. 비용 2배는 골드만 바뀐다.
+//   하락 대신 파괴는 게임처럼 +7부터 확률을 바꾸고, 판정 창 절반은 타이밍 보정 -9%p
+//   (폭 -4%p에 빗나감 감점까지), 퍼펙트가 아니면 -10%p는 보정이 +8 미만이면 -10%p로 어림한다.
+//   비용 3배는 골드만 바뀐다. 이 모델은 골드 부족을 보지 않아 비용 규칙이 실제보다 쉽게 나온다.
+//   규칙별 실제 성공률은 tool/run_sim.dart로 본다.
 // - 무기는 +0~+2로 맡겨진다. 목표에 닿으면 바로 납품(팁 노리지 않음)
 // - 거절, 포기, 부적, 골드 부족은 없음. 평판 하트 3개에서 파괴마다 -1
 // - 왕실 주문 성공이면 판 클리어, 실패하면 판 종료
@@ -182,10 +185,10 @@ void _printRunModel(EnhanceTable table, _Options options) {
             customer.minTarget +
             rng.nextInt(customer.maxTarget - customer.minTarget + 1);
         final isRoyalCustomer = identical(customer, _royal);
-        // 왕실 특수 규칙(0: 하락 대신 파괴, 1: 판정 창 절반, 2: 비용 2배, 3: 퍼펙트만).
+        // 왕실 특수 규칙(0: 하락 대신 파괴, 1: 판정 창 절반, 2: 비용 3배, 3: 퍼펙트만).
         final rule = isRoyalCustomer ? rng.nextInt(4) : -1;
         var bonus = options.bonus;
-        if (rule == 1) bonus -= 4;
+        if (rule == 1) bonus -= 9;
         if (rule == 3 && options.bonus < 8) bonus -= 10;
         final result = _forge(
           engine,
@@ -194,7 +197,7 @@ void _printRunModel(EnhanceTable table, _Options options) {
           bonus: bonus,
           downToDestroy: rule == 0,
         );
-        gold -= rule == 2 ? result.gold * 2 : result.gold;
+        gold -= rule == 2 ? result.gold * RoyalRule.costFactor : result.gold;
         if (isRoyalCustomer) royalByRule[rule][result.reached ? 0 : 1]++;
         attempts += result.attempts;
 
@@ -257,7 +260,7 @@ void _printRunModel(EnhanceTable table, _Options options) {
   print('[3] 판 모델 (5일 영업, 손님 15명, 바로 납품, 부적 없음, 왕실 특수 규칙 있음)');
   print('판 클리어율      ${_pct(cleared / n)}   (기획 목표: 첫 클리어 20~30%)');
   print('왕실 주문 실패   ${_pct(royalFailed / n)}');
-  const ruleNames = ['하락 대신 파괴', '판정 창 절반', '시도 비용 2배', '퍼펙트만'];
+  const ruleNames = ['하락 대신 파괴', '판정 창 절반', '시도 비용 3배', '퍼펙트만'];
   for (var r = 0; r < 4; r++) {
     final tried = royalByRule[r][0] + royalByRule[r][1];
     if (tried == 0) continue;
@@ -312,8 +315,8 @@ _ForgeResult _forge(
     final r = engine.attempt(
       level,
       bonus: bonus,
-      // 왕실 "하락 대신 파괴": 하락 확률을 통째로 파괴로 옮긴다(게임과 같은 계산).
-      adjust: downToDestroy
+      // 왕실 "하락 대신 파괴": +7부터 하락 확률을 통째로 파괴로 옮긴다(게임과 같은 계산).
+      adjust: downToDestroy && level >= RoyalRule.destroyFromLevel
           ? (o) => EnhanceOdds(
               success: o.success,
               keep: o.keep,

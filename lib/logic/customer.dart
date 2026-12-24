@@ -96,16 +96,26 @@ enum CustomerKind {
   final String line;
 }
 
-/// 왕실 주문에 무작위로 하나 붙는 특수 규칙(기획안 그대로 4가지).
+/// 왕실 주문에 무작위로 하나 붙는 특수 규칙(기획안의 4가지).
+///
+/// 어떤 규칙이 붙어도 성공률이 40% 안팎으로 비슷하도록 수치를 맞췄다(24단계 뒤 조정).
+/// 수치를 고치면 `dart run tool/run_sim.dart`의 "왕실 규칙별 성공률"을 다시 본다.
+/// 값의 이름(downToDestroy 등)은 저장 파일에 그대로 적히므로 바꾸지 않는다.
 enum RoyalRule {
-  /// 하락이 나올 자리에 파괴가 나온다(하락 확률이 통째로 파괴로 간다).
-  downToDestroy('하락 대신 파괴', '하락이 나오면 무기가 부서져요'),
+  /// 무기가 [destroyFromLevel] 이상이면 하락이 나올 자리에 파괴가 나온다
+  /// (하락 확률이 통째로 파괴로 간다). 그보다 낮을 때는 보통처럼 하락한다.
+  downToDestroy('하락 대신 파괴', '+$destroyFromLevel부터는 하락이 나오면 무기가 부서져요'),
 
-  /// 타이밍 판정 창(퍼펙트·좋음·보통 폭)이 절반이 된다. 남는 폭은 빗나감.
-  halfWindow('판정 창 절반', '퍼펙트·좋음·보통 폭이 절반이에요'),
+  /// 타이밍 판정 창(퍼펙트·좋음·보통 폭)이 절반이 된다. 남는 폭은 빗나감이고,
+  /// 빗나가면 성공 확률을 [halfWindowMissPenalty]%p 더 깎는다.
+  halfWindow(
+    '판정 창 절반',
+    '판정 폭이 절반, 빗나가면 성공률이 $halfWindowMissPenalty%p 더 내려가요',
+  ),
 
-  /// 망치질 비용이 2배.
-  doubleCost('시도 비용 2배', '망치질 한 번 값이 2배예요'),
+  /// 망치질 비용이 [costFactor]배. 기획안은 2배였지만 2배로는 성공률이 거의 안 내려가서
+  /// (다른 규칙보다 약 10%p 쉬움) 3배로 올렸다. 저장 파일 때문에 값 이름은 그대로 둔다.
+  doubleCost('시도 비용 $costFactor배', '망치질 한 번 값이 $costFactor배예요'),
 
   /// 퍼펙트가 아니면 그 시도 성공 확률 -10%p.
   perfectOnly('퍼펙트가 아니면 -10%p', '퍼펙트가 아니면 성공 확률이 10%p 내려가요');
@@ -117,6 +127,15 @@ enum RoyalRule {
 
   /// 한 줄 설명.
   final String description;
+
+  /// "하락 대신 파괴"가 걸리기 시작하는 무기 단계(+7에서 +8을 노릴 때부터).
+  static const int destroyFromLevel = 7;
+
+  /// "판정 창 절반"에서 빗나갔을 때 더 깎는 성공 확률(%p).
+  static const int halfWindowMissPenalty = 10;
+
+  /// "시도 비용" 규칙의 비용 배율.
+  static const int costFactor = 3;
 
   /// 퍼펙트가 아닐 때 깎는 성공 확률(%p).
   static const int perfectOnlyPenalty = 10;

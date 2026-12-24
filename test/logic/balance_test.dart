@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_gambler/logic/charm.dart';
+import 'package:forge_gambler/logic/customer.dart';
 import 'package:forge_gambler/logic/enhance_table.dart';
 import 'package:forge_gambler/logic/run_state.dart';
 
@@ -37,6 +38,21 @@ void main() {
   test('보통 실력의 일반 모드 클리어율은 목표(20~30%) 근처', () {
     final rate = clearRate(skills[1]);
     expect(rate, inInclusiveRange(0.20, 0.34), reason: '클리어율 $rate');
+  });
+
+  test('왕실 특수 규칙 4가지의 성공률이 서로 비슷하다(차이 12%p 안)', () {
+    // 규칙마다 1천 번쯤 해 보도록 6000판. 조정 전에는 차이가 약 30%p였다.
+    final stats = simulate(
+      table,
+      catalog,
+      RunMode.normal,
+      skills[1],
+      6000,
+      2024,
+    );
+    final rates = {for (final r in RoyalRule.values) r: stats.royalRate(r)};
+    final sorted = rates.values.toList()..sort();
+    expect(sorted.last - sorted.first, lessThan(0.12), reason: '$rates');
   });
 
   test('실력이 좋을수록 더 자주 깬다(초보 < 숙련)', () {
