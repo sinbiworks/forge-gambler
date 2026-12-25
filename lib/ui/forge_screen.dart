@@ -701,10 +701,12 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
         // +7 이상 긴장 연출(22단계): 화면 가장자리가 붉게, 심장 박동마다 잠깐 진하게.
         if (_tense)
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, _) => TensionVignette(
-                pulse: _pulse.isAnimating ? 1 - _pulse.value : 0,
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _pulse,
+                builder: (context, _) => TensionVignette(
+                  pulse: _pulse.isAnimating ? 1 - _pulse.value : 0,
+                ),
               ),
             ),
           ),
@@ -713,9 +715,24 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
     );
   }
 
+  /// 화면 높이가 이보다 낮으면(논리 픽셀) 촘촘한 배치를 쓴다(25단계 저사양 점검).
+  /// 360×640 같은 작은 폰에서 모루 그림 자리가 0이 되어 아래가 넘치던 문제를 막는다.
+  static const double compactHeight = 760;
+
+  /// 모루 그림 자리에 꼭 남겨 둘 최소 높이. 이보다 좁아지면 화면 전체를 스크롤로 바꾼다.
+  static const double minAnvilHeight = 120;
+
   Widget _buildForge(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // 글자를 크게 키운 기기(접근성 설정)는 같은 높이라도 글줄이 더 높다.
+        final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+        // 화면 높이를 글자 배율로 나눈 "실제로 쓸 수 있는 높이"로 배치를 고른다.
+        final usable = constraints.maxHeight / max(1.0, textScale);
+        final compact = usable < compactHeight;
+        // 아주 작은 화면(320×568 등)이나 글자를 크게 키운 작은 화면은 모두 담을 수 없어,
+        // 모루 자리를 고정 높이로 두고 화면 전체를 위아래로 밀 수 있게 한다.
+        final tiny = usable < 600;
         return AnimatedBuilder(
           animation: _tap,
           builder: (context, child) {
@@ -726,78 +743,119 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
             return Transform.translate(offset: Offset(0, dy), child: child);
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Column(
-              children: [
-                _buildNavRow(),
-                const SizedBox(height: 6),
-                SignBanner(look: _look, height: 22),
-                const SizedBox(height: 6),
-                _TopBar(
-                  dayLabel: widget.run.dayLabel,
-                  gold: _s.gold,
-                  customers:
-                      '손님 ${_s.customersSeenToday}/${_s.totalCustomersToday}',
-                  hearts: widget.run.reputation,
-                  maxHearts: widget.run.maxReputation,
-                  curses: _s.charms.curses,
-                ),
-                // 오늘 밤 임대료(19단계). 영업 내내 보이게 둔다(골드 계획을 세우라고).
-                if (widget.run.rentToday > 0)
-                  _RentLine(
-                    rent: widget.run.rentToday,
-                    short: _s.gold < widget.run.rentToday,
-                  ),
-                // 오늘 아침 사건(20단계). 누르면 카드를 다시 펼친다.
-                if (widget.run.eventToday case final event?)
-                  _EventLine(
-                    event: event,
-                    onTap: () => setState(() => _eventReopened = true),
-                  ),
-                // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
-                if (_s.recordsOfDay(_s.day).isEmpty && _s.order == null)
-                  _DayIntro(text: _dayIntroText()),
-                const SizedBox(height: 10),
-                _CustomerCard(session: _s),
-                // 튜토리얼(23단계): 첫 판 첫날 손님 셋이 한 줄씩 가르친다.
-                if (widget.run.tutorialLine case final line?)
-                  _TutorialBubble(text: line),
-                const SizedBox(height: 8),
-                // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
-                // 모루 그림이 그만큼 커지거나 작아진다.
-                Expanded(child: _buildAnvilArea()),
-                const SizedBox(height: 8),
-                // 누르기 전에는 기본 확률, 누른 뒤 0.3초는 타이밍이 반영된 확률.
-                _OddsBar(
-                  odds: _pending == null
-                      ? _s.nextOdds
-                      : _s.oddsWithBonus(_s.bonusFor(_pending!)),
-                  // 왕실 주문 "퍼펙트가 아니면 -10%p"까지 넣은 실제 보정.
-                  timingBonus: _pending == null ? null : _s.bonusFor(_pending!),
-                ),
-                const SizedBox(height: 10),
-                _HeatGauge(
-                  heat: _s.heat,
-                  max: _s.heatMax,
-                  bonus: _s.table.heatBonus,
-                ),
-                const SizedBox(height: 10),
-                _buildTimingGauge(),
-                const SizedBox(height: 8),
-                _buildActionButton(constraints.maxWidth),
-                const SizedBox(height: 6),
-                _CharmHint(session: _s),
-                const SizedBox(height: 4),
-                _CharmSlots(
-                  charms: _s.charms.charms,
-                  slots: _s.charms.openSlots,
-                  onLongPress: _onCharmSlotLongPress,
-                ),
-              ],
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: compact ? 4 : 8,
             ),
+            child: tiny
+                ? SingleChildScrollView(
+                    key: const ValueKey('forge-scroll'),
+                    child: _forgeColumn(constraints.maxWidth, compact, tiny),
+                  )
+                : _forgeColumn(constraints.maxWidth, compact, tiny),
           ),
         );
       },
+    );
+  }
+
+  /// 영업 화면의 세로 줄. [compact]면 사이 간격을 줄이고, 간판과 그날 소개를 빼고,
+  /// 튜토리얼 말풍선을 모루 그림 위에 겹쳐 띄운다. [tiny]면 모루 자리를 고정 높이로 둔다.
+  Widget _forgeColumn(double width, bool compact, bool tiny) {
+    // 간격 크기: 넉넉한 화면은 기존 값, 촘촘한 화면은 줄인 값.
+    final gapL = compact ? 4.0 : 10.0;
+    final gapM = compact ? 4.0 : 8.0;
+    final gapS = compact ? 3.0 : 6.0;
+    final tutorial = widget.run.tutorialLine;
+
+    // 모루 그림 영역. 촘촘한 화면이면 튜토리얼 말풍선을 그 위쪽에 겹친다.
+    Widget anvil = _buildAnvilArea();
+    if (compact && tutorial != null) {
+      anvil = Stack(
+        children: [
+          Positioned.fill(child: anvil),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _TutorialBubble(text: tutorial),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        _buildNavRow(),
+        // 가게 간판은 장식이라 작은 화면에서는 뺀다(치장 상점의 간판은 홈에서도 보인다).
+        if (!compact) ...[
+          SizedBox(height: gapS),
+          SignBanner(look: _look, height: 22),
+        ],
+        SizedBox(height: gapS),
+        _TopBar(
+          dayLabel: widget.run.dayLabel,
+          gold: _s.gold,
+          customers: '손님 ${_s.customersSeenToday}/${_s.totalCustomersToday}',
+          hearts: widget.run.reputation,
+          maxHearts: widget.run.maxReputation,
+          curses: _s.charms.curses,
+        ),
+        // 오늘 밤 임대료(19단계). 영업 내내 보이게 둔다(골드 계획을 세우라고).
+        if (widget.run.rentToday > 0)
+          _RentLine(
+            rent: widget.run.rentToday,
+            short: _s.gold < widget.run.rentToday,
+          ),
+        // 오늘 아침 사건(20단계). 누르면 카드를 다시 펼친다.
+        if (widget.run.eventToday case final event?)
+          _EventLine(
+            event: event,
+            onTap: () => setState(() => _eventReopened = true),
+          ),
+        // 그날 첫 손님에게 대답하기 전까지 그날 구성을 한 줄 보여 준다.
+        // 작은 화면에서는 뺀다(손님 수는 위 줄에 이미 있다).
+        if (!compact && _s.recordsOfDay(_s.day).isEmpty && _s.order == null)
+          _DayIntro(text: _dayIntroText()),
+        SizedBox(height: gapL),
+        _CustomerCard(session: _s),
+        // 튜토리얼(23단계): 첫 판 첫날 손님 셋이 한 줄씩 가르친다.
+        if (!compact && tutorial != null) _TutorialBubble(text: tutorial),
+        SizedBox(height: gapM),
+        // 가운데 영역은 남는 높이를 모두 쓴다. 기기마다 화면 높이가 달라도
+        // 모루 그림이 그만큼 커지거나 작아진다. 스크롤 화면에서는 고정 높이.
+        if (tiny)
+          SizedBox(
+            key: const ValueKey('anvil-area'),
+            height: minAnvilHeight,
+            child: anvil,
+          )
+        else
+          Expanded(key: const ValueKey('anvil-area'), child: anvil),
+        SizedBox(height: gapM),
+        // 누르기 전에는 기본 확률, 누른 뒤 0.3초는 타이밍이 반영된 확률.
+        _OddsBar(
+          odds: _pending == null
+              ? _s.nextOdds
+              : _s.oddsWithBonus(_s.bonusFor(_pending!)),
+          // 왕실 주문 "퍼펙트가 아니면 -10%p"까지 넣은 실제 보정.
+          timingBonus: _pending == null ? null : _s.bonusFor(_pending!),
+        ),
+        SizedBox(height: gapL),
+        _HeatGauge(heat: _s.heat, max: _s.heatMax, bonus: _s.table.heatBonus),
+        SizedBox(height: gapL),
+        _buildTimingGauge(),
+        SizedBox(height: gapM),
+        _buildActionButton(width),
+        SizedBox(height: gapS),
+        _CharmHint(session: _s, collapseWhenEmpty: compact),
+        SizedBox(height: compact ? 2 : 4),
+        _CharmSlots(
+          charms: _s.charms.charms,
+          slots: _s.charms.openSlots,
+          onLongPress: _onCharmSlotLongPress,
+        ),
+      ],
     );
   }
 
@@ -895,21 +953,25 @@ class _ForgeBodyState extends State<_ForgeBody> with TickerProviderStateMixin {
           children: [
             Expanded(
               // 벽 장식(치장)은 흔들리지 않는 배경, 모루와 무기만 흔들린다.
-              child: CustomPaint(
-                painter: WallDecorPainter(_look.wall),
-                // 파티클(22단계)은 모루 위에 겹쳐 그리고, 누르기를 가로채지 않는다.
-                foregroundPainter: ForgeFxPainter(_fx, _fxTime),
-                child: Transform.translate(
-                  offset: Offset(shake, 0),
-                  child: CustomPaint(
-                    painter: AnvilPainter(
-                      level: _s.level,
-                      hasWeapon: _s.hasWeapon,
-                      weapon: _s.weapon,
-                      flash: flash,
-                      look: _look,
+              // 파티클이 날리는 동안 매 프레임 이 칸만 다시 그리도록 경계를 둔다(25단계).
+              child: RepaintBoundary(
+                key: const ValueKey('anvil-repaint'),
+                child: CustomPaint(
+                  painter: WallDecorPainter(_look.wall),
+                  // 파티클(22단계)은 모루 위에 겹쳐 그리고, 누르기를 가로채지 않는다.
+                  foregroundPainter: ForgeFxPainter(_fx, _fxTime),
+                  child: Transform.translate(
+                    offset: Offset(shake, 0),
+                    child: CustomPaint(
+                      painter: AnvilPainter(
+                        level: _s.level,
+                        hasWeapon: _s.hasWeapon,
+                        weapon: _s.weapon,
+                        flash: flash,
+                        look: _look,
+                      ),
+                      child: const SizedBox.expand(),
                     ),
-                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
@@ -1354,10 +1416,15 @@ class _TopBar extends StatelessWidget {
       children: [
         Text(dayLabel, key: const ValueKey('day'), style: label),
         const SizedBox(width: 8),
-        Text(
-          customers,
-          key: const ValueKey('customer-count'),
-          style: const TextStyle(fontSize: 13, color: Palette.textDim),
+        // 글자를 크게 키운 기기에서 줄이 넘치지 않게, 손님 수 글자는 자리가 모자라면 줄인다.
+        Flexible(
+          child: Text(
+            customers,
+            key: const ValueKey('customer-count'),
+            style: const TextStyle(fontSize: 13, color: Palette.textDim),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         const Spacer(),
         // 골드: 코드로 그린 네모난 금화 + 숫자
@@ -1763,10 +1830,16 @@ class _OddsBar extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            // 글자가 커도 네 칸이 한 줄에 들어가게, 칸마다 자리가 모자라면 글씨를 줄인다.
             for (final (name, percent, color) in parts)
-              Text(
-                o == null ? '$name -' : '$name $percent%',
-                style: TextStyle(fontSize: 12, color: color),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    o == null ? '$name -' : '$name $percent%',
+                    style: TextStyle(fontSize: 12, color: color),
+                  ),
+                ),
               ),
           ],
         ),
@@ -1824,9 +1897,12 @@ class _HeatGauge extends StatelessWidget {
 /// 다음 시도에 부적이 더하는 보정 한 줄(주사위 눈, 식은 물통, 붉은 달).
 /// 보정이 없어도 같은 높이를 차지해서, 글이 생겼다 사라질 때 화면이 들썩이지 않는다.
 class _CharmHint extends StatelessWidget {
-  const _CharmHint({required this.session});
+  const _CharmHint({required this.session, this.collapseWhenEmpty = false});
 
   final ForgeSession session;
+
+  /// 보여 줄 말이 없을 때 자리를 비우지 않고 아예 접는다(작은 화면, 25단계).
+  final bool collapseWhenEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -1843,6 +1919,7 @@ class _CharmHint extends StatelessWidget {
         parts.add('붉은 달 성공 +$moonSuccess%p · 파괴 +$moonDestroy%p');
       }
     }
+    if (collapseWhenEmpty && parts.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       height: 16,
       child: Text(

@@ -26,6 +26,27 @@ class _TitleScreenState extends State<TitleScreen> {
   // 화면이 다시 그려질 때마다 배경이 처음부터 다시 시작된다.
   final TitleBackdropGame _backdrop = TitleBackdropGame();
 
+  /// 테스트에서 배경이 멈췄는지 볼 수 있게 열어 둔다.
+  @visibleForTesting
+  TitleBackdropGame get backdrop => _backdrop;
+
+  /// 다른 화면(홈 등)이 타이틀 위를 덮으면 배경 그리기를 멈춘다(25단계 저사양 점검).
+  ///
+  /// Flame의 게임 시계는 Flutter의 화면 가림(TickerMode)과 상관없이 돌아서,
+  /// 가만두면 홈·영업 화면에 있는 동안에도 1초에 60번씩 화면을 새로 그리자고
+  /// 요청한다. 저사양 폰에서는 배터리와 끊김의 원인이 되어, 가려지면 멈추고
+  /// 다시 보이면 이어서 움직이게 한다.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _backdrop.paused) {
+      _backdrop.resumeEngine();
+    } else if (!visible && !_backdrop.paused) {
+      _backdrop.pauseEngine();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -46,7 +67,10 @@ class _TitleScreenState extends State<TitleScreen> {
       body: Stack(
         children: [
           // 1) 움직이는 배경
-          Positioned.fill(child: GameWidget(game: _backdrop)),
+          // 배경은 매 프레임 다시 그리므로, 그 위의 제목·버튼까지 다시 그리지 않게 경계를 둔다.
+          Positioned.fill(
+            child: RepaintBoundary(child: GameWidget(game: _backdrop)),
+          ),
 
           // 2) 제목과 버튼. 상태 표시줄과 내비게이션 바를 피해서 배치한다.
           SafeArea(

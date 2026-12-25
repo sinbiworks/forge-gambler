@@ -113,40 +113,50 @@ class _PixelButtonState extends State<PixelButton> {
                       border: Border.all(color: Palette.nightDeep, width: 3),
                     ),
                     alignment: Alignment.center,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.label,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: widget.fontSize,
-                            color: textColor,
-                            shadows: [
-                              Shadow(color: shadow, offset: const Offset(2, 2)),
-                            ],
+                    // 글자를 크게 키운 기기(접근성 설정)에서도 버튼 높이 안에 들어가도록,
+                    // 넘칠 때만 글씨 묶음 전체를 줄인다(25단계 저사양 점검).
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: widget.fontSize,
+                              color: textColor,
+                              shadows: [
+                                Shadow(
+                                  color: shadow,
+                                  offset: const Offset(2, 2),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (widget.subLabel != null) ...[
-                          const SizedBox(height: 4),
-                          // 작은 글씨는 한 줄로만 쓴다. 버튼이 좁으면(두 버튼을 나란히
-                          // 둘 때) 줄을 바꾸지 않고 글씨를 조금 줄여 버튼 안에 맞춘다.
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                widget.subLabel!,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textColor,
+                          if (widget.subLabel != null) ...[
+                            const SizedBox(height: 4),
+                            // 작은 글씨는 한 줄로만 쓴다. 버튼이 좁으면(두 버튼을 나란히
+                            // 둘 때) 줄을 바꾸지 않고 글씨를 조금 줄여 버튼 안에 맞춘다.
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  widget.subLabel!,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: textColor,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

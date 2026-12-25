@@ -52,11 +52,16 @@ class TimingGauge extends StatelessWidget {
           child: SizedBox(
             height: 26,
             width: double.infinity,
-            child: CustomPaint(
-              painter: _GaugePainter(
-                zones: zones,
-                marker: marker,
-                highlight: highlight,
+            // 표시가 매 프레임 움직이므로, 다시 그리기를 이 칸 안에만 가둔다(25단계).
+            // 이게 없으면 바늘이 움직일 때마다 영업 화면 전체(모루·부적 그림)를
+            // 함께 다시 그려서 저사양 폰에서 끊김이 생긴다.
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _GaugePainter(
+                  zones: zones,
+                  marker: marker,
+                  highlight: highlight,
+                ),
               ),
             ),
           ),
